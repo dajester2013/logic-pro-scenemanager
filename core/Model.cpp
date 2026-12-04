@@ -1,4 +1,5 @@
 #include "Model.h"
+#include <algorithm>
 #include <iterator>
 #include <tuple>
 #include <utility>
@@ -51,6 +52,8 @@ void Filter::remember(const Names& current) {
 }
 
 bool Filter::matches(const ParamId& p) const {
+    // A send's on/off goes with the send: safing one safes the other.
+    if (p.kind == Kind::SendOn) return matches({ p.strip, Kind::Send, p.index });
     return strips.count(p.strip) || kinds.count(p.kind) || params.count(p);
 }
 
@@ -106,9 +109,21 @@ const Scene* Show::find(int id) const {
     return nullptr;
 }
 
+int Show::sendCount(const Values& live) const {
+    int count = 0;
+    auto look = [&](const Values& values) {
+        for (auto& entry : values)
+            if (entry.first.kind == Kind::Send) count = std::max(count, entry.first.index + 1);
+    };
+    look(live);
+    for (auto& s : scenes) look(s.values);
+    return count;
+}
+
 void Show::capture(Scene& scene, const Values& live) const {
     scene.values = live;
     scene.names = strips;
+    scene.sendsKnown = false;            // for whoever read the sends to say
 }
 
 void Show::store(int id, const std::string& name, const Values& live) {

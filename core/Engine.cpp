@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <set>
 
 namespace snap {
 namespace {
@@ -14,7 +15,7 @@ double echoTolerance(Kind k) { return k == Kind::Pan ? 1.0 / 127.0 : kEcho; }
 
 bool silences(Kind k, double v) {
     if (k == Kind::Mute) return v >= 0.5;
-    if (k == Kind::InstrumentOn) return v < 0.5;
+    if (k == Kind::InstrumentOn || k == Kind::SendOn) return v < 0.5;
     return false;
 }
 
@@ -26,16 +27,40 @@ std::vector<Engine::Change> Engine::changes(const Scene& scene, const Filter& sa
                                             const std::map<int, std::string>& current) const {
     std::vector<Change> out;
     const Filter safeNow = safes.followed(current), excludeNow = scene.exclude.followed(current);
-    for (auto& [stored, target] : scene.values) {
-        const int strip = follow(stored.strip, scene.names, current);
-        if (strip < 0) continue;
-        ParamId id = stored;
-        id.strip = strip;
-        if (safeNow.matches(id) || excludeNow.matches(id)) continue;
+    auto add = [&](const ParamId& id, double target) {
+        if (safeNow.matches(id) || excludeNow.matches(id)) return;
         auto it = live.find(id);
         const bool known = it != live.end();
-        if (known && it->second == target) continue;
+        if (known && it->second == target) return;
         out.push_back({ id, known, known ? it->second : 0.0, target });
+    };
+
+    std::set<ParamId> stored;            // in current positions
+    bool anySend = false;
+    for (auto& [was, target] : scene.values) {
+        const int strip = follow(was.strip, scene.names, current);
+        anySend = anySend || was.kind == Kind::Send;
+        if (strip < 0) continue;
+        ParamId id = was;
+        id.strip = strip;
+        stored.insert(id);
+        add(id, target);
+    }
+
+    // A send added since the scene was stored is turned off, on channels the scene knew.
+    // Without any sends to go by, they were probably never read.
+    if (scene.sendsKnown || anySend) {
+        std::set<int> channels;
+        for (auto& entry : scene.names)
+            if (const int strip = follow(entry.first, scene.names, current); strip >= 0)
+                channels.insert(strip);
+        for (auto& [id, value] : live) {
+            // Switched off where the mixer can do that, otherwise turned right down.
+            if ((id.kind != Kind::Send && id.kind != Kind::SendOn) || !channels.count(id.strip)) continue;
+            if (stored.count({ id.strip, Kind::Send, id.index })) continue;
+            if (id.kind == Kind::SendOn || !live.count({ id.strip, Kind::SendOn, id.index }))
+                add(id, 0.0);
+        }
     }
     return out;
 }

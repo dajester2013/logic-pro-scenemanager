@@ -1,8 +1,8 @@
 #pragma once
+#include <map>
+#include <string>
 #include <set>
-#include <utility>
-#include "Osc.h"
-#include "../Model.h"
+#include "Driver.h"
 
 namespace snap::osc {
 
@@ -11,20 +11,17 @@ constexpr int kArdourMaster = 1000;      // strip id of the master bus
 
 // Ardour's own OSC: every strip addressed directly, no banks. Strip id = ssid - 1.
 // From Ardour 8.12's source; not yet tried against a running Ardour.
-class Ardour {
+class Ardour : public Driver {
 public:
-    using Send = Device::Send;
-    using Event = std::pair<int, LinkEvent>;
-
     explicit Ardour(Send send);
 
-    std::vector<Event> receive(const std::uint8_t* data, std::size_t size);
-    void tick(double seconds);
-    void set(const ParamId& p, double value);
+    std::vector<Event> receive(const std::uint8_t* data, std::size_t size) override;
+    std::vector<Event> tick(double seconds) override;
+    void set(const ParamId& p, double value) override;
     // Ardour does not report send changes, so they have to be asked for.
-    void readSends();
-    bool reading() const { return !awaiting.empty(); }
-    std::vector<Event> snapshot() const;
+    void refresh() override;
+    bool busy() const override { return !awaiting.empty(); }
+    std::vector<Event> snapshot() const override;
 
 private:
     void hello();

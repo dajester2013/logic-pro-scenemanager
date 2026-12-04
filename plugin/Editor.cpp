@@ -1,4 +1,5 @@
 #include "Editor.h"
+#include "osc/OscPlugin.h"
 
 namespace {
 
@@ -22,7 +23,8 @@ juce::String recallText(const snap::Scene& s, bool sends) {
 }
 
 juce::String valueText(const snap::ParamId& p, double v) {
-    if (p.kind == snap::Kind::Mute || p.kind == snap::Kind::Solo) return v >= 0.5 ? "on" : "off";
+    if (p.kind == snap::Kind::Mute || p.kind == snap::Kind::Solo || p.kind == snap::Kind::SendOn)
+        return v >= 0.5 ? "on" : "off";
     return juce::String(juce::roundToInt(v * 100.0)) + "%";
 }
 
@@ -49,11 +51,13 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc(p) {
     // Only what makes sense in the DAW that loaded us; everything if it is not recognised.
     const juce::PluginHostType host;
     linkChoice.addItem("Mackie", 1);
-    if (!host.isArdour()) linkChoice.addItem("Logic OSC (untested)", 2);
-    if (!host.isLogic()) linkChoice.addItem("Ardour OSC (untested)", 3);
+    // Item 1 is Mackie; item n + 2 is OSC plugin n.
+    for (int n = 0; n < (int) oscPlugins().size(); ++n)
+        if (oscPlugins()[(size_t) n].offered(host))
+            linkChoice.addItem(oscPlugins()[(size_t) n].label, n + 2);
     linkChoice.onChange = [this] {
         const int id = linkChoice.getSelectedId();
-        const std::string kind = id == 2 ? "osc" : id == 3 ? "ardour" : "mcu";
+        const std::string kind = id >= 2 ? oscPlugins()[(size_t) id - 2].id : std::string("mcu");
         bool changed = false;
         {
             const juce::ScopedLock sl(proc.lock);
@@ -377,7 +381,10 @@ void Editor::timerCallback() {
 
         if (!title.hasKeyboardFocus(true)) title.setText(utf8(show.title), false);
         lockButton.setToggleState(locked, juce::dontSendNotification);
-        linkChoice.setSelectedId(show.link == "osc" ? 2 : show.link == "ardour" ? 3 : 1, juce::dontSendNotification);
+        int item = 1;
+        for (int n = 0; n < (int) oscPlugins().size(); ++n)
+            if (oscPlugins()[(size_t) n].id == show.link) item = n + 2;
+        linkChoice.setSelectedId(item, juce::dontSendNotification);
 
         title.setReadOnly(locked);
         name.setReadOnly(locked || !have);
@@ -403,7 +410,7 @@ void Editor::timerCallback() {
         int controls = 0, channels = 0;
         for (auto& entry : show.strips) {
             int here = 0;
-            for (auto& c : matrixColumns(show.link))
+            for (auto& c : matrixColumns(proc))
                 here += filter.matches({ entry.first, c.kind, c.index });
             controls += here;
             channels += here > 0;
@@ -475,6 +482,7 @@ void Editor::showPreview() {
             for (auto& k : recallKinds)
                 if (k.kind == c.id.kind) text << k.label;
             if (c.id.kind == snap::Kind::Send) text << " " << (c.id.index + 1);
+            if (c.id.kind == snap::Kind::SendOn) text << "Send " << (c.id.index + 1) << " on/off";
             text << "   " << (c.known ? valueText(c.id, c.from) : juce::String("?"))
                  << " -> " << valueText(c.id, c.to) << "\n";
         }

@@ -7,8 +7,8 @@
 namespace snap {
 
 // Continuous parameters crossfade; switched ones flip at the start or end of a fade.
-enum class Kind { Level, Pan, Send, PluginParam, Mute, Solo, InsertBypass, InstrumentOn };
-constexpr int kNumKinds = 8;
+enum class Kind { Level, Pan, Send, PluginParam, Mute, Solo, InsertBypass, InstrumentOn, SendOn };
+constexpr int kNumKinds = 9;
 
 bool isContinuous(Kind k);
 
@@ -62,6 +62,8 @@ struct Scene {
     Filter exclude;              // recall scope: what this scene leaves alone
     Values values;
     std::map<int, std::string> names;   // strip names when stored
+    // Every send was read when stored, so one that is missing here did not exist yet.
+    bool sendsKnown = false;
 };
 
 struct Show {
@@ -82,6 +84,8 @@ struct Show {
     std::string port(const std::string& key) const;
 
     const Scene* find(int id) const;
+    // How many sends the mixer has: the highest seen live or stored in a scene.
+    int sendCount(const Values& live) const;
     // Create or overwrite a scene from the current mixer values.
     void store(int id, const std::string& name, const Values& live);
     // Replace a scene's values and the names they belong to.

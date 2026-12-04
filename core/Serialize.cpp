@@ -44,6 +44,7 @@ std::string save(const Show& show) {
     for (auto& s : show.scenes) {
         o << "scene " << s.id << ' ' << s.fadeSeconds << ' '
           << std::quoted(s.name) << ' ' << std::quoted(s.notes) << '\n';
+        if (s.sendsKnown) o << "sendsknown\n";
         writeFilter(o, "exclude", s.exclude);
         for (auto& [id, name] : s.names) o << "name " << id << ' ' << std::quoted(name) << '\n';
         for (auto& [p, v] : s.values) { o << "value "; writeParam(o, p); o << ' ' << v << '\n'; }
@@ -79,6 +80,9 @@ bool load(const std::string& text, Show& out) {
             Scene s;
             if (!(i >> s.id >> s.fadeSeconds >> std::quoted(s.name) >> std::quoted(s.notes))) return false;
             show.scenes.push_back(s);
+        } else if (tag == "sendsknown") {
+            if (show.scenes.empty()) return false;
+            show.scenes.back().sendsKnown = true;
         } else if (tag == "exclude") {
             if (show.scenes.empty() || !readFilter(i, show.scenes.back().exclude)) return false;
         } else if (tag == "value") {

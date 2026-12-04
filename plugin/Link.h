@@ -16,6 +16,8 @@ public:
     virtual void send(const snap::ParamId& p, double value) = 0;
     virtual void tick(double seconds) = 0;
     virtual void resync() = 0;                     // replay everything known
+    // True once if channels had moved under a recall, which then has to be repeated.
+    virtual bool takeMoved() { return false; }
 
     // Channel type scan; only some links offer it.
     // Links that must go and look before a Store: sends, or channels out of view.

@@ -25,25 +25,26 @@ void Ardour::hello() {
     send(encode("/strip/list"));
 }
 
-void Ardour::tick(double seconds) {
+std::vector<Ardour::Event> Ardour::tick(double seconds) {
     // The heartbeat stops if Ardour closes or restarts; introduce ourselves again.
     if ((silent += seconds) >= kHelloAfter) {
         silent = 0;
         hello();
     }
     if (!awaiting.empty() && (readTime += seconds) >= kReadTimeout) awaiting.clear();
-    if ((poll += seconds) < kPollEvery) return;
+    if ((poll += seconds) < kPollEvery) return {};
     poll = 0;
     auto it = names.lower_bound(next);
     if (it == names.end() || it->first >= kArdourMaster) it = names.begin();
-    if (it == names.end() || it->first >= kArdourMaster) return;
+    if (it == names.end() || it->first >= kArdourMaster) return {};
     ask(it->first + 1);
     next = it->first + 1;
+    return {};
 }
 
 void Ardour::ask(int ssid) { send(encodeList("/strip/sends", { i32(ssid) })); }
 
-void Ardour::readSends() {
+void Ardour::refresh() {
     awaiting.clear();
     readTime = 0;
     for (auto& [strip, text] : names)
@@ -68,6 +69,8 @@ void Ardour::set(const ParamId& p, double value) {
     if (p.kind == Kind::Level) send(encodeList("/strip/fader", { ssid, f32(v) }));
     else if (p.kind == Kind::Pan) send(encodeList("/strip/pan_stereo_position", { ssid, f32(v) }));
     else if (p.kind == Kind::Send) send(encodeList("/strip/send/fader", { ssid, i32(p.index + 1), f32(v) }));
+    else if (p.kind == Kind::SendOn)
+        send(encodeList("/strip/send/enable", { ssid, i32(p.index + 1), f32(on) }));
     else if (p.kind == Kind::Mute) send(encodeList("/strip/mute", { ssid, i32(on) }));
     else if (p.kind == Kind::Solo) send(encodeList("/strip/solo", { ssid, i32(on) }));
 }
@@ -75,7 +78,8 @@ void Ardour::set(const ParamId& p, double value) {
 void Ardour::emit(std::vector<Event>& out, int strip, LinkEvent::Type type, double value, int index) {
     using Type = LinkEvent::Type;
     const Kind kind = type == Type::Level ? Kind::Level : type == Type::Pan ? Kind::Pan
-                    : type == Type::Send ? Kind::Send : type == Type::Mute ? Kind::Mute : Kind::Solo;
+                    : type == Type::Send ? Kind::Send : type == Type::SendOn ? Kind::SendOn
+                    : type == Type::Mute ? Kind::Mute : Kind::Solo;
     values[{ strip, kind, index }] = value;
     out.push_back({ strip, { type, strip, value, {}, index } });
 }
@@ -116,8 +120,11 @@ std::vector<Ardour::Event> Ardour::receive(const std::uint8_t* data, std::size_t
             const int strip = (int) a[0].number - 1;
             awaiting.erase(strip);
             if (!names.count(strip)) continue;
-            for (std::size_t i = 1; i + 4 < a.size(); i += 5)
-                emit(out, strip, Type::Send, a[i + 3].number, (int) a[i + 2].number - 1);
+            for (std::size_t i = 1; i + 4 < a.size(); i += 5) {
+                const int index = (int) a[i + 2].number - 1;
+                emit(out, strip, Type::Send, a[i + 3].number, index);
+                emit(out, strip, Type::SendOn, a[i + 4].number >= 0.5f ? 1.0 : 0.0, index);
+            }
         } else if (m.address.compare(0, 7, "/strip/") == 0 && a.size() >= 2) {
             const int strip = (int) a[0].number - 1;
             const std::string what = m.address.substr(7);
@@ -144,7 +151,8 @@ std::vector<Ardour::Event> Ardour::snapshot() const {
     for (auto& [strip, text] : names) out.push_back({ strip, { Type::Name, strip, 0, text } });
     for (auto& [p, v] : values) {
         const Type type = p.kind == Kind::Level ? Type::Level : p.kind == Kind::Pan ? Type::Pan
-                        : p.kind == Kind::Send ? Type::Send : p.kind == Kind::Mute ? Type::Mute : Type::Solo;
+                        : p.kind == Kind::Send ? Type::Send : p.kind == Kind::SendOn ? Type::SendOn
+                        : p.kind == Kind::Mute ? Type::Mute : Type::Solo;
         out.push_back({ p.strip, { type, p.strip, v, {}, p.index } });
     }
     return out;

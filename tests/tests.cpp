@@ -1,11 +1,12 @@
 #include "../core/osc/Ardour.h"
-#include "../core/osc/Walker.h"
+#include "../core/osc/Logic.h"
 #include "../core/mcu/SendSession.h"
 #include <cmath>
 #include <cstdio>
 #include "../core/Engine.h"
 #include "../core/mcu/Mcu.h"
 #include "../core/osc/Osc.h"
+#include "../core/osc/TouchOsc.h"
 #include "../core/Serialize.h"
 
 using namespace snap;
@@ -175,6 +176,30 @@ int main() {
     device.tick(1.1);
     CHECK(out.size() == 2 && out[1].address == "/2");      // idle page alternation
 
+    CHECK(Show{}.sendCount({}) == 0 && Show{}.sendCount({{{1, Kind::Send, 6}, 0.5}}) == 7);
+    {   // A send added after a scene was stored is turned off when the scene is recalled.
+        Engine engine([](const ParamId&, double) {});
+        Scene scene;
+        scene.names = { { 0, "Kick" } };
+        engine.live = { { { 0, Kind::Send, 1 }, 0.7 }, { { 5, Kind::Send, 0 }, 0.7 } };
+        const Names current{ { 0, "Kick" }, { 5, "New" } };
+        CHECK(engine.changes(scene, {}, current).empty());        // sends never read
+        scene.sendsKnown = true;
+        const auto changes = engine.changes(scene, {}, current);  // not the new channel
+        CHECK(changes.size() == 1 && changes[0].id.strip == 0 && changes[0].to == 0.0);
+        Filter safe;
+        safe.kinds.insert(Kind::Send);
+        CHECK(engine.changes(scene, safe, current).empty());
+        engine.live[{ 0, Kind::SendOn, 1 }] = 1.0;                // can be switched off instead
+        const auto off = engine.changes(scene, {}, current);
+        CHECK(off.size() == 1 && off[0].id.kind == Kind::SendOn && off[0].to == 0.0);
+        CHECK(engine.changes(scene, safe, current).empty());
+        engine.live.erase({ 0, Kind::SendOn, 1 });
+        Show with, copy2;
+        scene.id = 1;
+        with.scenes.push_back(scene);
+        CHECK(load(save(with), copy2) && copy2.scenes[0].sendsKnown);
+    }
     show.link = "osc";
     CHECK(load(save(show), copy) && copy.link == "osc");
 
@@ -314,6 +339,10 @@ int main() {
         int bank = 0;
         std::vector<osc::Bytes> replies;
         std::vector<std::pair<int, float>> faders;        // absolute channel, value
+        float masterSent = -1;
+        std::vector<std::string> mixer;                    // channel names, in order
+        for (int n = 0; n < 20; ++n) mixer.push_back("T" + std::to_string(n));
+        bool reordered = false;
         auto text = [](const std::string& address, const std::string& value) {
             auto put = [](osc::Bytes& b, const std::string& t) {
                 b.insert(b.end(), t.begin(), t.end());
@@ -329,13 +358,14 @@ int main() {
             for (int ch = 0; ch < 8; ++ch) {
                 const int at = bank * 8 + ch;
                 replies.push_back(text("/1/trackname" + std::to_string(ch + 1),
-                                       at < 20 ? "T" + std::to_string(at) : "-"));
+                                       at < 20 ? mixer[(std::size_t) at] : "-"));
             }
         };
-        osc::Walker walker([&](const osc::Bytes& b) {
+        osc::Logic walker([&](const osc::Bytes& b) {
             for (auto& m : osc::decode(b.data(), b.size())) {
                 if (m.address == "/1/bank+" && bank < 2) { ++bank; show(); }
                 else if (m.address == "/1/bank-" && bank > 0) { --bank; show(); }
+                else if (m.address == "/1/mastervolume") masterSent = m.number;
                 else if (m.address.compare(0, 9, "/1/volume") == 0)
                     faders.push_back({ bank * 8 + m.address.back() - '1', m.number });
             }
@@ -349,7 +379,7 @@ int main() {
                 for (auto& e : walker.tick(0.5))
                     if (e.second.type == LinkEvent::Type::Name && !e.second.name.empty()) {
                         seen.insert(e.first);
-                        CHECK(e.second.name == "T" + std::to_string(e.first));
+                        CHECK(reordered || e.second.name == "T" + std::to_string(e.first));
                     }
             }
         };
@@ -359,6 +389,84 @@ int main() {
         walker.set({ 17, Kind::Level, 0 }, 0.5);
         run(20);
         CHECK(faders.size() == 1 && faders[0].first == 17 && !walker.busy());
+
+        // The master is reported and set outside the bank, and survives a new walk.
+        replies.push_back(osc::encode("/1/mastervolume", 0.7f));
+        run(1);
+        CHECK(seen.count(osc::Logic::kMaster));
+        walker.set({ osc::Logic::kMaster, Kind::Level, 0 }, 0.25);
+        CHECK(walker.busy());
+        walker.refresh();
+        run(40);
+        bool kept = false;
+        for (auto& e : walker.snapshot())
+            kept = kept || (e.first == osc::Logic::kMaster && e.second.type == LinkEvent::Type::Level
+                            && e.second.value == 0.25);
+        CHECK(kept && !walker.busy() && masterSent == 0.25f);
+
+        // A channel moved while out of view: nothing is written to its old slot.
+        walker.set({ 17, Kind::Level, 0 }, 0.4);           // leaves the walker at the last bank
+        run(20);
+        std::swap(mixer[3], mixer[4]);
+        reordered = true;
+        faders.clear();
+        walker.set({ 3, Kind::Level, 0 }, 0.9);            // meant for T3
+        run(60);
+        CHECK(faders.empty() && !walker.busy());
+        CHECK(walker.takeMoved() && !walker.takeMoved());
+        std::string at4;
+        for (auto& e : walker.snapshot())
+            if (e.first == 4 && e.second.type == LinkEvent::Type::Name) at4 = e.second.name;
+        CHECK(at4 == "T3");
+        walker.set({ 4, Kind::Level, 0 }, 0.9);            // the repeated recall
+        run(30);
+        CHECK(faders.size() == 1 && faders[0].first == 4);
+    }
+
+    // A Logic whose last bank shows the final 8 channels, and says where each bank starts.
+    {
+        int first = 0;                                     // 20 channels: banks at 0, 8, 12
+        std::vector<osc::Bytes> replies;
+        std::vector<int> faders;
+        auto text = [](const std::string& address, const std::string& value) {
+            osc::Bytes b;
+            for (const std::string& t : { address, std::string(",s"), value }) {
+                b.insert(b.end(), t.begin(), t.end());
+                b.insert(b.end(), 4 - t.size() % 4, 0);
+            }
+            return b;
+        };
+        auto show = [&] {
+            replies.push_back(text("/1/track#1", std::to_string(first + 1)));
+            for (int ch = 0; ch < 8; ++ch)
+                replies.push_back(text("/1/trackname" + std::to_string(ch + 1), "T" + std::to_string(first + ch)));
+        };
+        osc::Logic logic([&](const osc::Bytes& b) {
+            for (auto& m : osc::decode(b.data(), b.size())) {
+                if (m.address == "/1/bank+" && first < 12) { first = std::min(12, first + 8); show(); }
+                else if (m.address == "/1/bank-" && first > 0) { first = std::max(0, first - 8); show(); }
+                else if (m.address.compare(0, 9, "/1/volume") == 0) faders.push_back(first + m.address.back() - '1');
+            }
+        });
+        std::map<int, std::string> seen;
+        auto run = [&](int steps) {
+            for (int n = 0; n < steps; ++n) {
+                for (auto& r : replies) logic.receive(r.data(), r.size());
+                replies.clear();
+                logic.tick(0.5);
+            }
+            for (auto& e : logic.snapshot())
+                if (e.second.type == LinkEvent::Type::Name) seen[e.first] = e.second.name;
+        };
+        show();
+        run(80);
+        CHECK(seen.size() == 20 && seen[19] == "T19" && !logic.busy());
+        for (int strip : { 17, 2, 10, 19, 13 }) {          // up and down past the overlap
+            faders.clear();
+            logic.set({ strip, Kind::Level, 0 }, 0.5);
+            run(60);
+            CHECK(faders.size() == 1 && faders[0] == strip && !logic.busy() && !logic.takeMoved());
+        }
     }
 
     // Ardour: strips and sends addressed directly.
@@ -372,6 +480,11 @@ int main() {
         auto name = osc::encodeList("/strip/fader", { osc::i32(3), osc::f32(0.25) });
         auto events = ardour.receive(name.data(), name.size());
         CHECK(events.size() == 1 && events[0].first == 2 && events[0].second.value == 0.25);
+        sent.clear();
+        ardour.set({ 2, Kind::SendOn, 4 }, 0.0);
+        CHECK(sent.back().address == "/strip/send/enable" && sent.back().args.size() == 3
+              && sent.back().args[0].number == 3 && sent.back().args[1].number == 5
+              && sent.back().args[2].number == 0);
         sent.clear();
         ardour.set({ 2, Kind::Send, 4 }, 0.5);
         CHECK(sent.size() == 1 && sent[0].address == "/strip/send/fader" && sent[0].args.size() == 3

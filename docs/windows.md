@@ -56,11 +56,12 @@ position, so move it once if it is missing.
 
 ## Sends (Ardour only)
 
-The first three sends of each channel. **Store** and **Store new** read them first: each channel
+Up to 8 sends per channel, one Sends view. **Store** and **Store new** read them first: each channel
 is selected in turn, so your selected track changes and saving takes a few seconds. The show is
 locked until it finishes. On recall, sends jump (no crossfade) after the
 faders finish. Sends changed with the mouse are not seen until the next **Store**. Sends are
-matched by position, so reordering a channel's sends breaks stored scenes.
+matched by position, so reordering a channel's sends breaks stored scenes. A send added after a
+scene was stored is turned off by that scene.
 
 ## What to check
 

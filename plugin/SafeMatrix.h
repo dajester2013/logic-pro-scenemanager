@@ -17,7 +17,8 @@ inline bool hasSends(const std::string& link) {
     return true;
    #endif
 }
-std::vector<snap::Control> matrixColumns(const std::string& link);
+// One column per send found. Call with proc.lock held.
+std::vector<snap::Control> matrixColumns(const Processor& proc);
 
 // A separate window: channels down, controls across. sceneId 0 edits the global safes,
 // otherwise what that scene leaves alone.

@@ -1,30 +1,29 @@
 #pragma once
 #include <juce_core/juce_core.h>
-#include "../../core/osc/Walker.h"
+#include "OscPlugin.h"
 #include "../Link.h"
 
-// Presents the plugin to Logic as one TouchOSC iPad and walks it along the mixer.
-// Advertising ported from rosasynthesiz/logic-pro-mcp (MIT, see THIRD_PARTY.md).
+// The link for any OSC plugin: socket, receive thread and locking.
 class OscLink : public Link, private juce::Thread {
 public:
-    OscLink();
+    explicit OscLink(std::unique_ptr<OscPlugin> plugin);
     ~OscLink() override;
 
     bool open() override;
-    void send(const snap::ParamId& p, double value) override;   // Level, Pan, Send, Mute, Solo
+    void send(const snap::ParamId& p, double value) override;
     void tick(double seconds) override;
     void resync() override;
-    bool canReadSends() const override { return true; }         // here: walk the whole mixer
+    bool takeMoved() override;
+    bool canReadSends() const override { return true; }
     void readSends(const std::vector<int>&) override;
     bool sendsBusy() const override;
 
 private:
     void run() override;                    // receive loop
-    void advertise();
-    void deliver(const std::vector<snap::osc::Walker::Event>& events);
+    void deliver(const std::vector<snap::osc::Driver::Event>& events);
 
-    juce::CriticalSection state;
-    juce::String address;                   // this machine's network address
+    juce::CriticalSection state;            // guards the driver
+    std::unique_ptr<OscPlugin> plugin;
     juce::DatagramSocket socket;
-    snap::osc::Walker walker;
+    std::unique_ptr<snap::osc::Driver> driver;
 };

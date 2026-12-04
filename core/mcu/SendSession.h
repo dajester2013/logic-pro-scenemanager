@@ -4,7 +4,7 @@
 
 namespace snap::mcu {
 
-constexpr int kSendSlots = 3;     // sends handled per channel
+constexpr int kSendSlots = kChannels;   // sends per channel: one Sends view, no paging
 
 // Reads or sets sends the way Ardour's Mackie surface offers them: select a channel,
 // press Send, press Flip, and that channel's sends are on the main unit's faders.

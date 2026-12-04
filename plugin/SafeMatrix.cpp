@@ -1,10 +1,11 @@
 #include "SafeMatrix.h"
 
-std::vector<snap::Control> matrixColumns(const std::string& link) {
+std::vector<snap::Control> matrixColumns(const Processor& proc) {
     using snap::Kind;
     std::vector<snap::Control> columns{ { Kind::Level, 0 }, { Kind::Pan, 0 } };
-    if (hasSends(link))
-        for (int i = 0; i < 3; ++i) columns.push_back({ Kind::Send, i });
+    if (hasSends(proc.show.link))
+        for (int i = 0, n = proc.show.sendCount(proc.engine.live); i < n; ++i)
+            columns.push_back({ Kind::Send, i });
     columns.push_back({ Kind::Mute, 0 });
     columns.push_back({ Kind::Solo, 0 });
     return columns;
@@ -93,7 +94,7 @@ public:
     void paint(juce::Graphics& g) override {
         const juce::ScopedLock sl(state.proc.lock);
         const auto rows = state.rows();
-        const auto columns = matrixColumns(state.proc.show.link);
+        const auto columns = matrixColumns(state.proc);
         const auto filter = state.shown();
         const auto outline = getLookAndFeel().findColour(juce::ToggleButton::tickDisabledColourId);
         const auto clip = g.getClipBounds();
@@ -122,7 +123,7 @@ public:
         painting = false;
         const juce::ScopedLock sl(state.proc.lock);
         const auto rows = state.rows();
-        const auto columns = matrixColumns(state.proc.show.link);
+        const auto columns = matrixColumns(state.proc);
         const int r = e.y / kRow;
         if (r < 0 || r >= (int) rows.size()) return;
         const int strip = rows[(size_t) r];
@@ -148,7 +149,7 @@ private:
     void paintAt(juce::Point<int> at) {
         const juce::ScopedLock sl(state.proc.lock);
         const auto rows = state.rows();
-        const auto columns = matrixColumns(state.proc.show.link);
+        const auto columns = matrixColumns(state.proc);
         const int r = at.y / kRow, c = (at.x - kLeft) / kCol;
         if (at.y < 0 || at.x < kLeft || r >= (int) rows.size() || c >= (int) columns.size()) return;
         const snap::ParamId id{ rows[(size_t) r], columns[(size_t) c].kind, columns[(size_t) c].index };
@@ -166,10 +167,13 @@ class Heading : public juce::Component {
 public:
     explicit Heading(State& s) : state(s) {}
 
+    int scroll = 0;                      // how far the grid is scrolled sideways
+
     void paint(juce::Graphics& g) override {
         const juce::ScopedLock sl(state.proc.lock);
-        const auto columns = matrixColumns(state.proc.show.link);
+        const auto columns = matrixColumns(state.proc);
         g.fillAll(juce::Colour(0xff181f22));
+        g.setOrigin(-scroll, 0);
         g.setColour(juce::Colours::white);
         g.setFont(juce::Font(juce::FontOptions(14.0f, juce::Font::bold)));
         g.drawText("Channel", 10, 0, kName, getHeight(), juce::Justification::centredLeft);
@@ -180,10 +184,11 @@ public:
     }
 
     void mouseDown(const juce::MouseEvent& e) override {
-        if (e.x < kLeft) return;
+        const int x = e.x + scroll;
+        if (x < kLeft) return;
         const juce::ScopedLock sl(state.proc.lock);
-        const auto columns = matrixColumns(state.proc.show.link);
-        const int clicked = (e.x - kLeft) / kCol;
+        const auto columns = matrixColumns(state.proc);
+        const int clicked = (x - kLeft) / kCol;
         if (clicked > (int) columns.size()) return;
         const auto rows = state.rows();
         const auto all = state.allStrips();
@@ -207,6 +212,13 @@ private:
     State& state;
 };
 
+struct ScrollingView : juce::Viewport {
+    std::function<void(int x)> moved;
+    void visibleAreaChanged(const juce::Rectangle<int>& area) override {
+        if (moved) moved(area.getX());
+    }
+};
+
 class Panel : public juce::Component, private juce::Timer {
 public:
     Panel(Processor& p, int sceneId, std::function<void()> done)
@@ -214,7 +226,11 @@ public:
         for (auto* c : std::initializer_list<juce::Component*>{ &heading, &viewport, &clear, &finish, &summary })
             addAndMakeVisible(c);
         viewport.setViewedComponent(&grid, false);
-        viewport.setScrollBarsShown(true, false);
+        viewport.setScrollBarsShown(true, true);
+        viewport.moved = [this](int x) {
+            heading.scroll = x;
+            heading.repaint();
+        };
         clear.onClick = [this] {
             state.edit([](snap::Filter& f) { f = {}; });
             repaint();
@@ -245,12 +261,13 @@ public:
 
 private:
     void sizeGrid() {
-        int rows = 0;
+        int rows = 0, columns = 0;
         {
             const juce::ScopedLock sl(state.proc.lock);
             rows = (int) state.rows().size();
+            columns = (int) matrixColumns(state.proc).size() + 1;     // and "All"
         }
-        grid.setSize(viewport.getMaximumVisibleWidth(), rows * kRow);
+        grid.setSize(juce::jmax(viewport.getMaximumVisibleWidth(), kLeft + columns * kCol), rows * kRow);
     }
 
     // Tabs follow the channel types the last scan found.
@@ -265,7 +282,7 @@ private:
                 if (auto t = state.typeOf(name); t.isNotEmpty()) types.addIfNotAlreadyThere(t);
             const auto filter = state.shown();
             for (int strip : state.allStrips())
-                for (auto& c : matrixColumns(state.proc.show.link))
+                for (auto& c : matrixColumns(state.proc))
                     if (filter.matches({ strip, c.kind, c.index })) {
                         ++controls;
                         channels.insert(strip);
@@ -303,7 +320,7 @@ private:
     State state;
     Heading heading;
     Grid grid;
-    juce::Viewport viewport;
+    ScrollingView viewport;
     juce::OwnedArray<juce::TextButton> tabs;
     juce::StringArray tabNames;
     juce::TextButton clear{ "Clear all" }, finish{ "Done" };

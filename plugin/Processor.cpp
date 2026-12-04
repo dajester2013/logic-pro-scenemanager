@@ -2,7 +2,6 @@
 #include "Editor.h"
 #include "mcu/McuLink.h"
 #include "osc/OscLink.h"
-#include "osc/ArdourLink.h"
 
 namespace {
 std::atomic<bool> linkTaken { false };   // one connected instance per host process
@@ -61,9 +60,9 @@ void Processor::selectLink(const std::string& kind) {
 
     if (owner) {
         std::unique_ptr<Link> next;
-        if (kind == "osc") next = std::make_unique<OscLink>();
-        else if (kind == "ardour") next = std::make_unique<ArdourLink>();
-        else {
+        for (auto& info : oscPlugins())
+            if (info.id == kind) next = std::make_unique<OscLink>(info.create());
+        if (next == nullptr) {
             snap::Show ports;
             {
                 const juce::ScopedLock sl(lock);
@@ -98,6 +97,7 @@ void Processor::received(int strip, const snap::LinkEvent& e) {
     const auto kind = e.type == Type::Level ? snap::Kind::Level
                     : e.type == Type::Pan ? snap::Kind::Pan
                     : e.type == Type::Send ? snap::Kind::Send
+                    : e.type == Type::SendOn ? snap::Kind::SendOn
                     : e.type == Type::Mute ? snap::Kind::Mute : snap::Kind::Solo;
     if (show.strips.count(strip)) engine.touched({ strip, kind, e.index }, e.value);
 }
@@ -127,14 +127,19 @@ void Processor::store(int sceneId) {
 }
 
 void Processor::capture(int sceneId) {
+    const bool read = link != nullptr && link->canReadSends() && !link->sendsNotFound();
     if (sceneId != 0) {
         for (auto& s : show.scenes)
-            if (s.id == sceneId) show.capture(s, engine.live);
+            if (s.id == sceneId) {
+                show.capture(s, engine.live);
+                s.sendsKnown = read;
+            }
         return;
     }
     int id = 1;
     for (auto& s : show.scenes) id = juce::jmax(id, s.id + 1);
     show.store(id, "Scene " + std::to_string(id), engine.live);
+    show.scenes.back().sendsKnown = read;
     show.addCue(id);
     storedCue = (int) show.cues.size() - 1;
 }
@@ -180,6 +185,15 @@ void Processor::hiResTimerCallback() {
     if (pending >= 0 && !link->sendsBusy()) {   // the readings arrived in link->tick
         capture(pending);
         pending = -1;
+    }
+    if (link->takeMoved()) {            // fire the current cue again, by the new positions
+        engine.stop();
+        engine.live.clear();
+        link->resync();
+        replay = false;
+        if (show.position >= 0 && show.position < (int) show.cues.size())
+            if (const auto* scene = show.find(show.cues[(size_t) show.position]))
+                engine.recall(*scene, show.safes, show.strips);
     }
     std::map<std::string, std::string> types;
     if (link->takeScan(types)) {
