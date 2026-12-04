@@ -1,0 +1,41 @@
+# CMake build output (JUCE is downloaded into here too)
+build*/
+cmake-build-*/
+out/
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+
+# Compiled files
+*.o
+*.obj
+*.a
+*.lib
+*.dylib
+*.dll
+*.exe
+*.pdb
+
+# Plugin bundles and packages
+*.component/
+*.vst3/
+*.zip
+
+# Editors and IDEs
+.vs/
+.vscode/
+.idea/
+xcuserdata/
+*.xcuserstate
+DerivedData/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python helpers
+__pycache__/
+
+# Local settings
+.claude/settings.local.json

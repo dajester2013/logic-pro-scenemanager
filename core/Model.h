@@ -1,0 +1,76 @@
+#pragma once
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace snap {
+
+// Continuous parameters crossfade; switched ones flip at the start or end of a fade.
+enum class Kind { Level, Pan, Send, PluginParam, Mute, Solo, InsertBypass, InstrumentOn };
+constexpr int kNumKinds = 8;
+
+bool isContinuous(Kind k);
+
+struct ParamId {
+    int strip = 0;               // stable strip id, not mixer position
+    Kind kind = Kind::Level;
+    int index = 0;               // send number, insert slot, or slot*1000+param
+    bool operator<(const ParamId& other) const;
+};
+
+using Values = std::map<ParamId, double>;   // normalised 0..1
+
+using Names = std::map<int, std::string>;   // strip id -> channel name
+
+// Where the channel recorded as `id` is now. A name that is unique both then and now is
+// followed to its new position; a duplicated name only counts if it has not moved.
+// Returns `id` if nothing was recorded for it, and -1 if the channel cannot be identified.
+int follow(int id, const Names& recorded, const Names& current);
+
+// Used both for global safes and for per-scene recall scope.
+struct Filter {
+    std::set<int> strips;
+    std::set<Kind> kinds;
+    std::set<ParamId> params;
+    Names names;                 // what each referenced strip was called
+    bool matches(const ParamId& p) const;
+    // The same filter in current positions. Entries that cannot be identified stay
+    // where they were, so a safe is never silently dropped.
+    Filter followed(const Names& current) const;
+    // Record names for newly referenced strips and drop unused ones.
+    void remember(const Names& current);
+};
+
+struct Scene {
+    int id = 0;
+    std::string name, notes;
+    double fadeSeconds = 0.0;
+    Filter exclude;              // recall scope: what this scene leaves alone
+    Values values;
+    std::map<int, std::string> names;   // strip names when stored
+};
+
+struct Show {
+    std::map<int, std::string> strips;   // id -> current name
+    std::map<std::string, std::string> types;   // channel name -> type
+    std::vector<Scene> scenes;           // library
+    std::vector<int> cues;               // show list: scene ids, repeats allowed
+    Filter safes;                        // global safes
+    std::string link = "mcu";            // how to reach Logic: "mcu" or "osc"
+    int position = -1;                   // last fired cue
+
+    const Scene* find(int id) const;
+    // Create or overwrite a scene from the current mixer values.
+    void store(int id, const std::string& name, const Values& live);
+    // Replace a scene's values and the names they belong to.
+    void capture(Scene& scene, const Values& live) const;
+
+    // Show list editing. `position` stays on the same cue where it can.
+    bool addCue(int sceneId);
+    void removeCue(int cue);
+    bool moveCue(int cue, int delta);
+    void deleteScene(int sceneId);       // also removes its cues
+};
+
+} // namespace snap

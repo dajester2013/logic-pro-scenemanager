@@ -1,0 +1,106 @@
+#include "Serialize.h"
+#include <iomanip>
+#include <locale>
+#include <sstream>
+
+namespace snap {
+namespace {
+void writeParam(std::ostream& o, const ParamId& p) {
+    o << p.strip << ' ' << (int) p.kind << ' ' << p.index;
+}
+bool readParam(std::istream& i, ParamId& p) {
+    int k = -1;
+    if (!(i >> p.strip >> k >> p.index) || k < 0 || k >= kNumKinds) return false;
+    p.kind = (Kind) k;
+    return true;
+}
+void writeFilter(std::ostream& o, const char* tag, const Filter& f) {
+    for (auto& [id, name] : f.names) o << tag << " name " << id << ' ' << std::quoted(name) << '\n';
+    for (int s : f.strips) o << tag << " strip " << s << '\n';
+    for (Kind k : f.kinds) o << tag << " kind " << (int) k << '\n';
+    for (auto& p : f.params) { o << tag << " param "; writeParam(o, p); o << '\n'; }
+}
+bool readFilter(std::istream& i, Filter& f) {
+    std::string type;
+    i >> type;
+    int n = 0;
+    ParamId p;
+    std::string name;
+    if (type == "name" && i >> n >> std::quoted(name)) f.names[n] = name;
+    else if (type == "strip" && i >> n) f.strips.insert(n);
+    else if (type == "kind" && i >> n && n >= 0 && n < kNumKinds) f.kinds.insert((Kind) n);
+    else if (type == "param" && readParam(i, p)) f.params.insert(p);
+    else return false;
+    return true;
+}
+} // namespace
+
+std::string save(const Show& show) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::setprecision(17) << "SNAP 1\n";
+    for (auto& [id, name] : show.strips) o << "strip " << id << ' ' << std::quoted(name) << '\n';
+    writeFilter(o, "safe", show.safes);
+    for (auto& s : show.scenes) {
+        o << "scene " << s.id << ' ' << s.fadeSeconds << ' '
+          << std::quoted(s.name) << ' ' << std::quoted(s.notes) << '\n';
+        writeFilter(o, "exclude", s.exclude);
+        for (auto& [id, name] : s.names) o << "name " << id << ' ' << std::quoted(name) << '\n';
+        for (auto& [p, v] : s.values) { o << "value "; writeParam(o, p); o << ' ' << v << '\n'; }
+    }
+    for (auto& [name, type] : show.types)
+        o << "type " << std::quoted(name) << ' ' << std::quoted(type) << '\n';
+    for (int c : show.cues) o << "cue " << c << '\n';
+    o << "link " << show.link << '\n';
+    o << "position " << show.position << '\n';
+    return o.str();
+}
+
+// Returns false and leaves `out` untouched if the data is not valid.
+bool load(const std::string& text, Show& out) {
+    std::istringstream i(text);
+    i.imbue(std::locale::classic());
+    std::string tag;
+    int version = 0;
+    if (!(i >> tag >> version) || tag != "SNAP" || version != 1) return false;
+    Show show;
+    while (i >> tag) {
+        if (tag == "strip") {
+            int id; std::string name;
+            if (!(i >> id >> std::quoted(name))) return false;
+            show.strips[id] = name;
+        } else if (tag == "safe") {
+            if (!readFilter(i, show.safes)) return false;
+        } else if (tag == "scene") {
+            Scene s;
+            if (!(i >> s.id >> s.fadeSeconds >> std::quoted(s.name) >> std::quoted(s.notes))) return false;
+            show.scenes.push_back(s);
+        } else if (tag == "exclude") {
+            if (show.scenes.empty() || !readFilter(i, show.scenes.back().exclude)) return false;
+        } else if (tag == "value") {
+            ParamId p; double v;
+            if (show.scenes.empty() || !readParam(i, p) || !(i >> v)) return false;
+            show.scenes.back().values[p] = v;
+        } else if (tag == "name") {
+            int id; std::string name;
+            if (show.scenes.empty() || !(i >> id >> std::quoted(name))) return false;
+            show.scenes.back().names[id] = name;
+        } else if (tag == "type") {
+            std::string name, type;
+            if (!(i >> std::quoted(name) >> std::quoted(type))) return false;
+            show.types[name] = type;
+        } else if (tag == "link") {
+            if (!(i >> show.link) || (show.link != "mcu" && show.link != "osc")) return false;
+        } else if (tag == "cue") {
+            int c;
+            if (!(i >> c)) return false;
+            show.cues.push_back(c);
+        } else if (tag == "position") {
+            if (!(i >> show.position)) return false;
+        } else return false;
+    }
+    out = show;
+    return true;
+}
+
+} // namespace snap

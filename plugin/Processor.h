@@ -1,0 +1,47 @@
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "../core/Engine.h"
+#include "../core/Serialize.h"
+#include "ControlPort.h"
+#include "Link.h"
+
+// Pass-through audio effect that owns the show. All access to show/engine is under `lock`.
+class Processor : public juce::AudioProcessor, private juce::HighResolutionTimer {
+public:
+    Processor();
+    ~Processor() override;
+
+    juce::CriticalSection lock;
+    snap::Show show;
+    std::unique_ptr<Link> link;
+    ControlPort control;
+    snap::Engine engine;
+    void startScan();
+    bool scanning() const;                      // caller holds `lock`
+    void selectLink(const std::string& kind);   // message thread, without `lock`
+    bool connected = false;   // false: no virtual ports for this instance
+
+    void getStateInformation(juce::MemoryBlock& dest) override;
+    void setStateInformation(const void* data, int size) override;
+
+    const juce::String getName() const override { return "Snapshots"; }
+    void prepareToPlay(double, int) override {}
+    void releaseResources() override {}
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    double getTailLengthSeconds() const override { return 0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+
+private:
+    void hiResTimerCallback() override;
+    void received(int strip, const snap::LinkEvent& e);
+    bool owner = false, replay = false;
+    double last = 0;
+};

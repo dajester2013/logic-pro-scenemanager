@@ -1,0 +1,44 @@
+name: Build AU
+
+on:
+  workflow_dispatch:   # manual only, to avoid spending macOS minutes on every push
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: >
+          cmake -B build -G Xcode
+          -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Core tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      # The build copies the component to ~/Library/Audio/Plug-Ins/Components.
+      - name: Validate Audio Unit
+        run: |
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Snps Jshf
+
+      # Zipped with ditto so the bundle survives the artifact upload intact.
+      - name: Package
+        if: ${{ !cancelled() }}
+        run: ditto -c -k --keepParent build/Snapshots_artefacts/Release/AU/Snapshots.component Snapshots-AU.zip
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: Snapshots-AU
+          path: Snapshots-AU.zip
+          if-no-files-found: error
