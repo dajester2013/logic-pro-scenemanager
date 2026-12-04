@@ -1,4 +1,5 @@
 #include "Model.h"
+#include <iterator>
 #include <tuple>
 #include <utility>
 
@@ -53,6 +54,52 @@ bool Filter::matches(const ParamId& p) const {
     return strips.count(p.strip) || kinds.count(p.kind) || params.count(p);
 }
 
+void Filter::setCell(const ParamId& p, bool on, const std::vector<int>& allStrips,
+                     const std::vector<Control>& columns) {
+    if (on) {
+        if (!matches(p)) params.insert(p);
+        return;
+    }
+    if (strips.erase(p.strip))
+        for (auto& c : columns) params.insert({ p.strip, c.kind, c.index });
+    if (kinds.erase(p.kind))
+        for (int s : allStrips)
+            for (auto& c : columns)
+                if (c.kind == p.kind) params.insert({ s, c.kind, c.index });
+    params.erase(p);
+}
+
+void Filter::setStrip(int strip, bool on, const std::vector<int>& allStrips,
+                      const std::vector<Control>& columns) {
+    if (on) {
+        strips.insert(strip);
+        for (auto it = params.begin(); it != params.end();)
+            it = it->strip == strip ? params.erase(it) : std::next(it);
+        return;
+    }
+    for (auto& c : columns) setCell({ strip, c.kind, c.index }, false, allStrips, columns);
+    strips.erase(strip);
+}
+
+void Filter::setColumn(const Control& column, bool on, const std::vector<int>& allStrips,
+                       const std::vector<Control>& columns) {
+    // A kind entry would cover every send, so sends are set channel by channel.
+    if (on && column.kind != Kind::Send) {
+        kinds.insert(column.kind);
+        for (auto it = params.begin(); it != params.end();)
+            it = it->kind == column.kind ? params.erase(it) : std::next(it);
+        return;
+    }
+    for (int s : allStrips) setCell({ s, column.kind, column.index }, on, allStrips, columns);
+}
+
+std::string Show::port(const std::string& key) const {
+    if (auto it = ports.find(key); it != ports.end()) return it->second;
+    if (key == "control") return "Snapshots Control";
+    const auto dot = key.find('.');
+    return "Snapshots " + key.substr(0, dot) + (key.substr(dot + 1) == "send" ? " to DAW" : " from DAW");
+}
+
 const Scene* Show::find(int id) const {
     for (auto& s : scenes)
         if (s.id == id) return &s;
@@ -83,6 +130,7 @@ bool Show::addCue(int sceneId) {
 void Show::removeCue(int cue) {
     if (cue < 0 || cue >= (int) cues.size()) return;
     cues.erase(cues.begin() + cue);
+    cued = -1;
     // Removing the current cue steps back, so GO fires the one that followed it.
     if (cue <= position) --position;
 }
@@ -91,6 +139,7 @@ bool Show::moveCue(int cue, int delta) {
     const int other = cue + delta, n = (int) cues.size();
     if (cue < 0 || cue >= n || other < 0 || other >= n) return false;
     std::swap(cues[cue], cues[other]);
+    cued = -1;
     if (position == cue) position = other;
     else if (position == other) position = cue;
     return true;

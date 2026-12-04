@@ -1,0 +1,231 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="650" viewBox="0 0 940 650" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect x="0" y="0" width="940" height="650" rx="0" fill="#323e44"/>
+<rect x="0" y="0" width="940" height="28" rx="0" fill="#263238"/>
+<text x="470.0" y="19" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">Global Safes</text>
+<path d="M918 9 l10 10 M928 9 l-10 10" fill="none" stroke="#e0636a" stroke-width="2" stroke-linecap="round"/>
+<rect x="12" y="40" width="75" height="30" rx="0" fill="#323e44"/>
+<rect x="12" y="67" width="75" height="3" rx="0" fill="#42a2c8"/>
+<text x="49" y="60" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="400">All</text>
+<rect x="88" y="40" width="75" height="30" rx="0" fill="#263238"/>
+<text x="125" y="60" font-size="14" fill="#b4bcbf" text-anchor="middle" font-weight="400">Inputs</text>
+<rect x="164" y="40" width="75" height="30" rx="0" fill="#263238"/>
+<text x="201" y="60" font-size="14" fill="#b4bcbf" text-anchor="middle" font-weight="400">Audio</text>
+<rect x="240" y="40" width="75" height="30" rx="0" fill="#263238"/>
+<text x="277" y="60" font-size="14" fill="#b4bcbf" text-anchor="middle" font-weight="400">Inst</text>
+<rect x="316" y="40" width="75" height="30" rx="0" fill="#263238"/>
+<text x="353" y="60" font-size="14" fill="#b4bcbf" text-anchor="middle" font-weight="400">Aux</text>
+<rect x="392" y="40" width="75" height="30" rx="0" fill="#263238"/>
+<text x="429" y="60" font-size="14" fill="#b4bcbf" text-anchor="middle" font-weight="400">Bus</text>
+<rect x="468" y="40" width="75" height="30" rx="0" fill="#263238"/>
+<text x="505" y="60" font-size="14" fill="#b4bcbf" text-anchor="middle" font-weight="400">Output</text>
+<rect x="722.5" y="41.5" width="99" height="27" rx="6" fill="#263238" stroke="#8e989b"/>
+<text x="772.0" y="59.9" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="400">Clear all</text>
+<rect x="830.5" y="41.5" width="97" height="27" rx="6" fill="#263238" stroke="#8e989b"/>
+<text x="879.0" y="59.9" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="400">Done</text>
+<rect x="12.5" y="80.5" width="915" height="527" rx="0" fill="#263238" stroke="#8e989b"/>
+<rect x="13" y="81" width="914" height="32" rx="0" fill="#181f22"/>
+<text x="22" y="102" font-size="13" fill="#ffffff" text-anchor="start" font-weight="600">Channel</text>
+<text x="150" y="102" font-size="13" fill="#ffffff" text-anchor="start" font-weight="600">Type</text>
+<text x="282.0" y="102" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">Level</text>
+<path d="M240 85 V109" fill="none" stroke="#4a565c" stroke-width="1" stroke-linecap="round"/>
+<text x="366.0" y="102" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">Pan</text>
+<path d="M324 85 V109" fill="none" stroke="#4a565c" stroke-width="1" stroke-linecap="round"/>
+<text x="450.0" y="102" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">Send 1</text>
+<path d="M408 85 V109" fill="none" stroke="#4a565c" stroke-width="1" stroke-linecap="round"/>
+<text x="534.0" y="102" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">Send 2</text>
+<path d="M492 85 V109" fill="none" stroke="#4a565c" stroke-width="1" stroke-linecap="round"/>
+<text x="618.0" y="102" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">Send 3</text>
+<path d="M576 85 V109" fill="none" stroke="#4a565c" stroke-width="1" stroke-linecap="round"/>
+<text x="702.0" y="102" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">Mute</text>
+<path d="M660 85 V109" fill="none" stroke="#4a565c" stroke-width="1" stroke-linecap="round"/>
+<text x="786.0" y="102" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">Solo</text>
+<path d="M744 85 V109" fill="none" stroke="#4a565c" stroke-width="1" stroke-linecap="round"/>
+<text x="870.0" y="102" font-size="13" fill="#ffffff" text-anchor="middle" font-weight="600">All</text>
+<path d="M828 85 V109" fill="none" stroke="#4a565c" stroke-width="1" stroke-linecap="round"/>
+<text x="22" y="133" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Kick</text>
+<text x="150" y="133" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Audio</text>
+<rect x="272.0" y="118" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="356.0" y="118" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="118" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="118" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="118" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="118" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="118" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="118" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="13" y="142" width="914" height="28" rx="0" fill="#2b373d"/>
+<text x="22" y="161" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Snare</text>
+<text x="150" y="161" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Audio</text>
+<rect x="272.0" y="146" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="356.0" y="146" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="146" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="146" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="146" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="146" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="146" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="146" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<text x="22" y="189" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Hat</text>
+<text x="150" y="189" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Audio</text>
+<rect x="272.0" y="174" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="356.0" y="174" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="174" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="174" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="174" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="174" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="174" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="174" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="13" y="198" width="914" height="28" rx="0" fill="#2b373d"/>
+<text x="22" y="217" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Bass</text>
+<text x="150" y="217" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Audio</text>
+<rect x="272.0" y="202" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="356.0" y="202" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="202" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="202" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="202" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="202" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="202" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="202" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<text x="22" y="245" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Gtr L</text>
+<text x="150" y="245" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Audio</text>
+<rect x="272.0" y="230" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="356.0" y="230" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="230" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="230" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="230" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="230" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="230" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="230" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="13" y="254" width="914" height="28" rx="0" fill="#2b373d"/>
+<text x="22" y="273" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Gtr R</text>
+<text x="150" y="273" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Audio</text>
+<rect x="272.0" y="258" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="356.0" y="258" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="258" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="258" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="258" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="258" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="258" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="258" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<text x="22" y="301" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Keys</text>
+<text x="150" y="301" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Inst</text>
+<rect x="272.0" y="286" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="356.0" y="286" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="286" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="286" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="286" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="286" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="286" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="286" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="13" y="310" width="914" height="28" rx="0" fill="#2b373d"/>
+<text x="22" y="329" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Pad</text>
+<text x="150" y="329" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Inst</text>
+<rect x="272.0" y="314" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="356.0" y="314" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="314" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="314" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="314" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="314" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="314" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="314" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<text x="22" y="357" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Lead</text>
+<text x="150" y="357" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Audio</text>
+<rect x="272.0" y="342" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="356.0" y="342" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="342" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="342" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="342" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="342" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="342" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="342" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="13" y="366" width="914" height="28" rx="0" fill="#2b373d"/>
+<text x="22" y="385" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">BV 1</text>
+<text x="150" y="385" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Audio</text>
+<rect x="272.0" y="370" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="356.0" y="370" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="370" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="370" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="370" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="370" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="370" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="370" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<text x="22" y="413" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">BV 2</text>
+<text x="150" y="413" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Audio</text>
+<rect x="272.0" y="398" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="356.0" y="398" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="398" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="398" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="398" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="398" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="398" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="398" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="13" y="422" width="914" height="28" rx="0" fill="#2b373d"/>
+<text x="22" y="441" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Host</text>
+<text x="150" y="441" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Audio</text>
+<rect x="272.0" y="426" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M277.0 436 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="356.0" y="426" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="426" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="426" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="426" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="426" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M697.0 436 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="776.0" y="426" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="426" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<text x="22" y="469" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Click</text>
+<text x="150" y="469" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Inst</text>
+<rect x="272.0" y="454" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M277.0 464 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="356.0" y="454" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M361.0 464 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="440.0" y="454" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="454" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="454" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="454" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M697.0 464 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="776.0" y="454" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="454" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="13" y="478" width="914" height="28" rx="0" fill="#2b373d"/>
+<text x="22" y="497" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Talkbk</text>
+<text x="150" y="497" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Input</text>
+<rect x="272.0" y="482" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M277.0 492 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="356.0" y="482" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M361.0 492 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="440.0" y="482" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M445.0 492 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="524.0" y="482" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M529.0 492 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="608.0" y="482" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M613.0 492 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="692.0" y="482" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M697.0 492 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="776.0" y="482" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M781.0 492 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="860.0" y="482" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M865.0 492 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<text x="22" y="525" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Verb</text>
+<text x="150" y="525" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Aux</text>
+<rect x="272.0" y="510" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M277.0 520 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="356.0" y="510" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="510" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="510" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="510" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="510" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="510" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="510" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="13" y="534" width="914" height="28" rx="0" fill="#2b373d"/>
+<text x="22" y="553" font-size="14" fill="#ffffff" text-anchor="start" font-weight="400">Main</text>
+<text x="150" y="553" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Output</text>
+<rect x="272.0" y="538" width="20" height="20" rx="4" fill="#8a5fc0" stroke="#8a5fc0"/>
+<path d="M277.0 548 l3.5 4 l7 -8.5" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round"/>
+<rect x="356.0" y="538" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="440.0" y="538" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="524.0" y="538" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="608.0" y="538" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="692.0" y="538" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="776.0" y="538" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="860.0" y="538" width="20" height="20" rx="4" fill="none" stroke="#8e989b"/>
+<rect x="917" y="116" width="8" height="130" rx="4" fill="#8e989b"/>
+<text x="14" y="634" font-size="13" fill="#b4bcbf" text-anchor="start" font-weight="400">Ticked = never recalled. Click or drag to paint; click a channel or column heading to set the whole line.</text>
+<text x="926" y="634" font-size="13" fill="#ffffff" text-anchor="end" font-weight="400">14 safed on 5 channels</text>
+</svg>

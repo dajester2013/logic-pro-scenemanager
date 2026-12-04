@@ -1,3 +1,6 @@
+#include "../core/osc/Ardour.h"
+#include "../core/osc/Walker.h"
+#include "../core/mcu/SendSession.h"
 #include <cmath>
 #include <cstdio>
 #include "../core/Engine.h"
@@ -200,6 +203,180 @@ int main() {
     kept.safes = vocalSafe;
     Show reloaded;
     CHECK(load(save(kept), reloaded) && reloaded.safes.names == vocalSafe.names);
+
+    // Safe matrix editing.
+    const std::vector<int> all{0, 1, 2};
+    const std::vector<Control> columns{{Kind::Level, 0}, {Kind::Send, 0}, {Kind::Send, 1}, {Kind::Mute, 0}};
+    Filter m;
+    m.setStrip(1, true, all, columns);
+    CHECK(m.matches({1, Kind::Mute, 0}));
+    m.setCell({1, Kind::Mute, 0}, false, all, columns);
+    CHECK(!m.matches({1, Kind::Mute, 0}) && m.matches({1, Kind::Level, 0}) && m.matches({1, Kind::Send, 1}));
+    m = {};
+    m.setColumn({Kind::Level, 0}, true, all, columns);
+    CHECK(m.matches({7, Kind::Level, 0}));     // channels added later too
+    m.setCell({0, Kind::Level, 0}, false, all, columns);
+    CHECK(!m.matches({0, Kind::Level, 0}) && m.matches({2, Kind::Level, 0}));
+    m = {};
+    m.setColumn({Kind::Send, 1}, true, all, columns);
+    CHECK(m.matches({2, Kind::Send, 1}) && !m.matches({2, Kind::Send, 0}));
+    m.setColumn({Kind::Send, 1}, false, all, columns);
+    CHECK(m.params.empty() && m.kinds.empty());
+
+    Engine preview([](const ParamId&, double) {});
+    preview.live = {{{0, Kind::Level, 0}, 0.2}};
+    Scene wanted;
+    wanted.values = {{{0, Kind::Level, 0}, 0.6}};
+    const auto wouldMove = preview.changes(wanted, Filter{});
+    CHECK(wouldMove.size() == 1 && wouldMove[0].known && near(wouldMove[0].from, 0.2) && near(wouldMove[0].to, 0.6));
+    CHECK(near(preview.live[{0, Kind::Level, 0}], 0.2));   // previewing moves nothing
+
+    Show titled;
+    titled.title = "Sunday Service";
+    titled.locked = true;
+    Show restored;
+    CHECK(load(save(titled), restored) && restored.title == titled.title && restored.locked);
+
+    mcu::MasterFader ninth;
+    std::vector<mcu::Bytes> sentBytes;
+    const mcu::Surface::Send record = [&](const mcu::Bytes& b) { sentBytes.push_back(b); };
+    const std::uint8_t moved9[] = {0xE8, 0x7F, 0x7F}, other[] = {0xE0, 0, 0};
+    CHECK(!ninth.receive(other, 3) && ninth.level() < 0);
+    CHECK(ninth.receive(moved9, 3) && near(ninth.level(), 1.0));
+    ninth.set(0.0, record);
+    CHECK(sentBytes.size() == 2 && sentBytes[0] == mcu::Bytes({0x90, 0x70, 127})
+          && sentBytes[1] == mcu::Bytes({0xE8, 0, 0}));
+    ninth.tick(1.0, record);
+    CHECK(sentBytes.size() == 3 && sentBytes[2] == mcu::Bytes({0x90, 0x70, 0}));
+
+    Show wired;
+    CHECK(wired.port("2.send") == "Snapshots 2 to DAW" && wired.port("2.receive") == "Snapshots 2 from DAW");
+    CHECK(wired.port("control") == "Snapshots Control");
+    wired.ports = {{"1.send", "My cable A"}, {"control", ""}};
+    Show rewired;
+    CHECK(load(save(wired), rewired) && rewired.port("1.send") == "My cable A" && rewired.port("control").empty());
+
+    // GO fires the picked cue, even the live one, then carries on from there.
+    Show picked;
+    picked.store(1, "A", {{{0, Kind::Level, 0}, 0.5}});
+    picked.addCue(1);
+    picked.addCue(1);
+    picked.addCue(1);
+    Engine goer([](const ParamId&, double) {});
+    CHECK(goer.go(picked) && picked.position == 0 && picked.nextCue() == 1);
+    picked.cued = 0;
+    goer.live[{0, Kind::Level, 0}] = 0.1;
+    CHECK(goer.go(picked) && picked.position == 0 && near(goer.live[{0, Kind::Level, 0}], 0.5));
+    CHECK(picked.nextCue() == 1);
+    picked.cued = 2;
+    CHECK(goer.go(picked) && picked.position == 2 && !goer.go(picked));
+
+    // Sends: only written once the surface confirms it is in flipped Sends view.
+    for (bool confirm : {false, true}) {
+        std::vector<std::pair<int, mcu::Bytes>> wire;
+        mcu::SendSession* self = nullptr;
+        mcu::SendSession session([&](int unit, const mcu::Bytes& b) {
+            wire.push_back({unit, b});
+            if (!confirm || b[0] != 0x90 || b[2] != 127) return;
+            if (b[1] == 0x29) {                      // Send: light it and name one send
+                const std::uint8_t led[] = {0x90, 0x29, 127};
+                const std::uint8_t lcd[] = {0xF0, 0, 0, 0x66, 0x14, 0x12, 0, 'V', 'e', 'r', 'b', ' ', ' ', ' ', 0xF7};
+                self->receive(0, led, 3);
+                self->receive(0, lcd, sizeof lcd);
+            }
+            if (b[1] == 0x32) {
+                const std::uint8_t led[] = {0x90, 0x32, 127};
+                self->receive(0, led, 3);
+            }
+        });
+        self = &session;
+        const std::uint8_t lit[] = {0x90, 0x19, 127};
+        if (confirm) session.receive(1, lit, 3);             // channel 9 is already selected
+        session.write({{9, {{0, 1.0}, {1, 0.5}}}});
+        for (int n = 0; n < 100 && session.active(); ++n) session.tick(0.5);
+        int faders = 0;
+        bool selected = false;
+        for (auto& [unit, b] : wire) {
+            faders += (b[0] & 0xF0) == 0xE0;
+            selected = selected || (unit == 1 && b[1] == 0x19);     // channel 9: unit 2, strip 2
+        }
+        CHECK(!session.active() && selected);
+        std::vector<int> selects;       // another channel first only if the target is selected
+        for (auto& [unit, b] : wire)
+            if (b[0] == 0x90 && b[2] == 127 && b[1] >= 0x18 && b[1] < 0x20) selects.push_back(unit * 8 + b[1] - 0x18);
+        CHECK(selects == (confirm ? std::vector<int>{0, 9} : std::vector<int>{9}));
+        CHECK(faders == (confirm ? 1 : 0));          // only the send that exists
+        CHECK(session.skipped() == (confirm ? 0 : 1));
+    }
+
+    // Logic walker: a pretend Logic with 20 channels, seen 8 at a time.
+    {
+        int bank = 0;
+        std::vector<osc::Bytes> replies;
+        std::vector<std::pair<int, float>> faders;        // absolute channel, value
+        auto text = [](const std::string& address, const std::string& value) {
+            auto put = [](osc::Bytes& b, const std::string& t) {
+                b.insert(b.end(), t.begin(), t.end());
+                b.insert(b.end(), 4 - t.size() % 4, 0);
+            };
+            osc::Bytes b;
+            put(b, address);
+            put(b, ",s");
+            put(b, value);
+            return b;
+        };
+        auto show = [&] {
+            for (int ch = 0; ch < 8; ++ch) {
+                const int at = bank * 8 + ch;
+                replies.push_back(text("/1/trackname" + std::to_string(ch + 1),
+                                       at < 20 ? "T" + std::to_string(at) : "-"));
+            }
+        };
+        osc::Walker walker([&](const osc::Bytes& b) {
+            for (auto& m : osc::decode(b.data(), b.size())) {
+                if (m.address == "/1/bank+" && bank < 2) { ++bank; show(); }
+                else if (m.address == "/1/bank-" && bank > 0) { --bank; show(); }
+                else if (m.address.compare(0, 9, "/1/volume") == 0)
+                    faders.push_back({ bank * 8 + m.address.back() - '1', m.number });
+            }
+        });
+        std::set<int> seen;
+        auto run = [&](int steps) {
+            for (int n = 0; n < steps; ++n) {
+                for (auto& r : replies)
+                    for (auto& e : walker.receive(r.data(), r.size())) seen.insert(e.first);
+                replies.clear();
+                for (auto& e : walker.tick(0.5))
+                    if (e.second.type == LinkEvent::Type::Name && !e.second.name.empty()) {
+                        seen.insert(e.first);
+                        CHECK(e.second.name == "T" + std::to_string(e.first));
+                    }
+            }
+        };
+        show();
+        run(40);
+        CHECK(seen.size() == 20 && !walker.busy());
+        walker.set({ 17, Kind::Level, 0 }, 0.5);
+        run(20);
+        CHECK(faders.size() == 1 && faders[0].first == 17 && !walker.busy());
+    }
+
+    // Ardour: strips and sends addressed directly.
+    {
+        std::vector<osc::Message> sent;
+        osc::Ardour ardour([&](const osc::Bytes& b) {
+            for (auto& m : osc::decode(b.data(), b.size())) sent.push_back(m);
+        });
+        ardour.tick(0.01);
+        CHECK(sent.size() == 2 && sent[0].address == "/set_surface" && sent[0].args.size() == 7);
+        auto name = osc::encodeList("/strip/fader", { osc::i32(3), osc::f32(0.25) });
+        auto events = ardour.receive(name.data(), name.size());
+        CHECK(events.size() == 1 && events[0].first == 2 && events[0].second.value == 0.25);
+        sent.clear();
+        ardour.set({ 2, Kind::Send, 4 }, 0.5);
+        CHECK(sent.size() == 1 && sent[0].address == "/strip/send/fader" && sent[0].args.size() == 3
+              && sent[0].args[0].number == 3 && sent[0].args[1].number == 5);
+    }
 
     std::printf(failures ? "%d failure(s)\n" : "all tests passed\n", failures);
     return failures != 0;

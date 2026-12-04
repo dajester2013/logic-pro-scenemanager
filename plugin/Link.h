@@ -5,7 +5,7 @@
 #include "../core/LinkEvent.h"
 #include "../core/Model.h"
 
-// A way of reaching Logic's mixer. McuLink and OscLink implement it.
+// A way of reaching the DAW's mixer.
 class Link {
 public:
     // Set before open(). Called without the link's own lock held.
@@ -18,6 +18,12 @@ public:
     virtual void resync() = 0;                     // replay everything known
 
     // Channel type scan; only some links offer it.
+    // Links that must go and look before a Store: sends, or channels out of view.
+    virtual bool canReadSends() const { return false; }
+    virtual void readSends(const std::vector<int>& /*strips*/) {}
+    virtual bool sendsBusy() const { return false; }
+    virtual bool sendsNotFound() const { return false; }
+
     virtual bool canScan() const { return false; }
     virtual void startScan() {}
     virtual bool scanning() const { return false; }

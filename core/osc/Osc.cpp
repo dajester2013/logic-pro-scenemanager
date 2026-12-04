@@ -44,23 +44,29 @@ void decodeInto(const std::uint8_t* d, std::size_t size, std::vector<Message>& o
     std::size_t i = 0;
     Message m;
     std::string tags;
-    if (!getString(d, size, i, m.address) || m.address.empty() || m.address[0] != '/') return;
+    if (!getString(d, size, i, m.address) || m.address.empty()
+        || (m.address[0] != '/' && m.address != "#reply")) return;
     if (i < size && getString(d, size, i, tags) && !tags.empty() && tags[0] == ',') {
-        // Only the first argument matters to us.
-        if (tags.size() > 1) {
+        for (std::size_t t = 1; t < tags.size(); ++t) {
+            Message::Arg a;
             std::uint32_t word = 0;
-            if (tags[1] == 'f' && getWord(d, size, i, word)) {
-                std::memcpy(&m.number, &word, 4);
-                m.hasNumber = true;
-            } else if (tags[1] == 'i' && getWord(d, size, i, word)) {
-                m.number = (float) (std::int32_t) word;
-                m.hasNumber = true;
-            } else if (tags[1] == 's') {
-                m.hasText = getString(d, size, i, m.text);
-            } else if (tags[1] == 'T' || tags[1] == 'F') {
-                m.number = tags[1] == 'T' ? 1.0f : 0.0f;
-                m.hasNumber = true;
+            if (tags[t] == 'f' && getWord(d, size, i, word)) std::memcpy(&a.number, &word, 4);
+            else if (tags[t] == 'i' && getWord(d, size, i, word)) a.number = (float) (std::int32_t) word;
+            else if (tags[t] == 'h' && i + 8 <= size) {
+                i += 4;
+                getWord(d, size, i, word);
+                a.number = (float) word;
             }
+            else if (tags[t] == 's' && getString(d, size, i, a.text)) a.isText = true;
+            else if (tags[t] == 'T' || tags[t] == 'F') a.number = tags[t] == 'T' ? 1.0f : 0.0f;
+            else break;
+            m.args.push_back(a);
+        }
+        if (!m.args.empty()) {
+            m.hasText = m.args[0].isText;
+            m.hasNumber = !m.hasText;
+            m.number = m.args[0].number;
+            m.text = m.args[0].text;
         }
     }
     out.push_back(m);
@@ -91,6 +97,21 @@ Bytes encode(const std::string& address, float value) {
     std::uint32_t word = 0;
     std::memcpy(&word, &value, 4);
     for (int shift = 24; shift >= 0; shift -= 8) out.push_back((std::uint8_t) (word >> shift));
+    return out;
+}
+
+Bytes encodeList(const std::string& address, const std::vector<Value>& values) {
+    Bytes out;
+    putString(out, address);
+    std::string tags = ",";
+    for (auto& v : values) tags += v.isInt ? 'i' : 'f';
+    putString(out, tags);
+    for (auto& v : values) {
+        std::uint32_t word = 0;
+        if (v.isInt) word = (std::uint32_t) (std::int32_t) v.number;
+        else std::memcpy(&word, &v.number, 4);
+        for (int shift = 24; shift >= 0; shift -= 8) out.push_back((std::uint8_t) (word >> shift));
+    }
     return out;
 }
 

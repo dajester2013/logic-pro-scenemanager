@@ -2,121 +2,278 @@
 
 namespace {
 
-const char* kindName(snap::Kind k) {
-    static const char* names[snap::kNumKinds] = { "Level", "Pan", "Send", "Plugin param",
-                                                  "Mute", "Solo", "Insert bypass", "Instrument on" };
-    return names[(int) k];
+enum Column { CueColumn = 1, SceneColumn, StateColumn, FadeColumn, RecallColumn, NotesColumn };
+
+struct RecallKind { snap::Kind kind; const char* label; };
+const RecallKind recallKinds[5] = { { snap::Kind::Level, "Level" }, { snap::Kind::Pan, "Pan" },
+                                    { snap::Kind::Send, "Sends" }, { snap::Kind::Mute, "Mute" },
+                                    { snap::Kind::Solo, "Solo" } };
+
+juce::String recallText(const snap::Scene& s, bool sends) {
+    juce::StringArray on;
+    int possible = 0;
+    for (auto& k : recallKinds) {
+        if (k.kind == snap::Kind::Send && !sends) continue;
+        ++possible;
+        if (!s.exclude.kinds.count(k.kind)) on.add(k.label);
+    }
+    if (on.size() == possible) return "All";
+    return on.isEmpty() ? "Nothing" : on.joinIntoString(", ");
 }
 
-template <typename Set, typename T> void flip(Set& set, const T& item) {
-    if (!set.erase(item)) set.insert(item);
+juce::String valueText(const snap::ParamId& p, double v) {
+    if (p.kind == snap::Kind::Mute || p.kind == snap::Kind::Solo) return v >= 0.5 ? "on" : "off";
+    return juce::String(juce::roundToInt(v * 100.0)) + "%";
 }
 
 } // namespace
 
 Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc(p) {
-    for (auto* c : std::initializer_list<juce::Component*>{ &list, &store, &update, &addCue, &remove,
-             &erase, &up, &down, &prev, &go, &safes, &scope, &scan, &name, &notes, &fade, &status, &linkChoice })
+    setLookAndFeel(&look);
+    look.setColour(juce::TableHeaderComponent::backgroundColourId, juce::Colour(0xff181f22));
+    look.setColour(juce::TableHeaderComponent::textColourId, juce::Colours::white);
+    look.setColour(juce::TableHeaderComponent::outlineColourId, juce::Colour(0xff4a565c));
+    for (auto* c : std::initializer_list<juce::Component*>{ &title, &status, &linkChoice, &lockButton,
+             &table, &addCue, &remove, &up, &down, &erase, &sceneGroup, &name, &notes, &fadeLabel, &fade,
+             &recallLabel, &store, &update, &preview, &leftOut, &safeGroup, &safeSummary, &safes,
+             &prev, &liveBox, &nextBox, &go })
         addAndMakeVisible(c);
-    list.setModel(this);
-    name.setTextToShowWhenEmpty("Scene name", juce::Colours::grey);
-    notes.setTextToShowWhenEmpty("Notes", juce::Colours::grey);
-    notes.setMultiLine(true);
-    notes.setReturnKeyStartsNewLine(true);
-    fade.setRange(0.0, 30.0, 0.1);
-    fade.setTextValueSuffix(" s fade");
 
-    linkChoice.addItem("Mackie Control (64 channels)", 1);
-    linkChoice.addItem("OSC (64 channels, experimental)", 2);
+    title.setFont(juce::Font(juce::FontOptions(19.0f, juce::Font::bold)));
+    title.onTextChange = [this] {
+        const juce::ScopedLock sl(proc.lock);
+        proc.show.title = title.getText().toStdString();
+    };
+    status.setJustificationType(juce::Justification::centredRight);
+
+    // Only what makes sense in the DAW that loaded us; everything if it is not recognised.
+    const juce::PluginHostType host;
+    linkChoice.addItem("Mackie", 1);
+    if (!host.isArdour()) linkChoice.addItem("Logic OSC (untested)", 2);
+    if (!host.isLogic()) linkChoice.addItem("Ardour OSC (untested)", 3);
     linkChoice.onChange = [this] {
-        const std::string kind = linkChoice.getSelectedId() == 2 ? "osc" : "mcu";
+        const int id = linkChoice.getSelectedId();
+        const std::string kind = id == 2 ? "osc" : id == 3 ? "ardour" : "mcu";
         bool changed = false;
         {
             const juce::ScopedLock sl(proc.lock);
             changed = proc.show.link != kind;
         }
-        if (changed) proc.selectLink(kind);
+        if (changed) {
+            matrix.reset();   // its columns depend on the link
+            proc.selectLink(kind);
+        }
     };
-    store.onClick = [this] { storeNew(); };
-    update.onClick = [this] {
-        const juce::ScopedLock sl(proc.lock);
-        // With no mixer data this would wipe the scene.
-        if (auto* s = selected(); s != nullptr && !proc.engine.live.empty())
-            proc.show.capture(*s, proc.engine.live);
+    addAndMakeVisible(scan);
+    scan.onClick = [this] { proc.startScan(); };
+   #if ! JUCE_MAC
+    scan.setVisible(false);   // channel types can only be scanned on macOS
+   #endif
+   #if ! JUCE_MAC
+    addAndMakeVisible(portsButton);
+    portsButton.onClick = [this] { openPorts(); };
+   #endif
+    lockButton.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xff8c2f33));
+    lockButton.onClick = [this] {
+        {
+            const juce::ScopedLock sl(proc.lock);
+            proc.show.locked = !proc.show.locked;
+        }
+        matrix.reset();
+        portsWindow.reset();
+        timerCallback();
     };
+
+    auto& header = table.getHeader();
+    const auto fixed = juce::TableHeaderComponent::visible;
+    header.addColumn("Cue", CueColumn, 50, 50, 50, fixed);
+    header.addColumn("Scene", SceneColumn, 210, 100, 400, fixed);
+    header.addColumn("State", StateColumn, 90, 90, 90, fixed);
+    header.addColumn("Fade", FadeColumn, 60, 60, 60, fixed);
+    header.addColumn("Recalls", RecallColumn, 150, 80, 250, fixed);
+    header.addColumn("Notes", NotesColumn, 220, 80, 400, fixed);
+    header.setStretchToFitActive(true);
+    table.setModel(this);
+    table.setOutlineThickness(1);
+
     addCue.onClick = [this] { showAddCueMenu(); };
     remove.onClick = [this] {
         const juce::ScopedLock sl(proc.lock);
-        proc.show.removeCue(list.getSelectedRow());
-        list.deselectAllRows();
-        list.updateContent();
+        proc.show.removeCue(table.getSelectedRow());
+        table.deselectAllRows();
+        table.updateContent();
     };
+    up.onClick = [this] { move(-1); };
+    down.onClick = [this] { move(1); };
     erase.onClick = [this] {
+        matrix.reset();
         const juce::ScopedLock sl(proc.lock);
         if (auto* s = selected()) {
             const int id = s->id;   // s dies during the delete
             proc.show.deleteScene(id);
         }
-        list.deselectAllRows();
-        list.updateContent();
+        table.deselectAllRows();
+        table.updateContent();
     };
-    up.onClick = [this] { move(-1); };
-    down.onClick = [this] { move(1); };
-    go.onClick = [this] {
+
+    name.setTextToShowWhenEmpty("Scene name", juce::Colours::grey);
+    notes.setTextToShowWhenEmpty("Notes", juce::Colours::grey);
+    notes.setMultiLine(true);
+    notes.setReturnKeyStartsNewLine(true);
+    name.onTextChange = [this] { edit([this](snap::Scene& s) { s.name = name.getText().toStdString(); }); };
+    notes.onTextChange = [this] { edit([this](snap::Scene& s) { s.notes = notes.getText().toStdString(); }); };
+    fade.setRange(0.0, 30.0, 0.1);
+    fade.setTextValueSuffix(" s");
+    fade.onValueChange = [this] { edit([this](snap::Scene& s) { s.fadeSeconds = fade.getValue(); }); };
+    for (int i = 0; i < 5; ++i) {
+        addAndMakeVisible(recall[i]);
+        recall[i].setButtonText(recallKinds[i].label);
+        recall[i].onClick = [this, i] {
+            edit([this, i](snap::Scene& s) {
+                if (recall[i].getToggleState()) s.exclude.kinds.erase(recallKinds[i].kind);
+                else s.exclude.kinds.insert(recallKinds[i].kind);
+            });
+        };
+    }
+    addAndMakeVisible(fadeAll);
+    fadeAll.onClick = [this] {
         const juce::ScopedLock sl(proc.lock);
-        if (!proc.scanning()) proc.engine.go(proc.show);
+        auto* picked = selected();
+        if (picked == nullptr || proc.show.locked) return;
+        const double seconds = picked->fadeSeconds;
+        for (auto& s : proc.show.scenes) s.fadeSeconds = seconds;
+        table.repaint();
     };
-    prev.onClick = [this] {
-        const juce::ScopedLock sl(proc.lock);
-        if (!proc.scanning()) proc.engine.previous(proc.show);
-    };
-    scan.onClick = [this] { proc.startScan(); };
-    safes.onClick = [this] { showFilterMenu(0, safes); };
-    scope.onClick = [this] {
+    store.onClick = [this] { storeNew(); };
+    update.onClick = [this] {
         int id = 0;
         {
             const juce::ScopedLock sl(proc.lock);
             if (auto* s = selected()) id = s->id;
         }
-        if (id != 0) showFilterMenu(id, scope);
+        if (id != 0) proc.store(id);
     };
+    preview.onClick = [this] { showPreview(); };
+    leftOut.onClick = [this] {
+        int id = 0;
+        {
+            const juce::ScopedLock sl(proc.lock);
+            if (auto* s = selected()) id = s->id;
+        }
+        if (id != 0) openMatrix(id);
+    };
+    safes.onClick = [this] { openMatrix(0); };
 
-    name.onTextChange = [this] { edit([this](snap::Scene& s) { s.name = name.getText().toStdString(); }); };
-    notes.onTextChange = [this] { edit([this](snap::Scene& s) { s.notes = notes.getText().toStdString(); }); };
-    fade.onValueChange = [this] { edit([this](snap::Scene& s) { s.fadeSeconds = fade.getValue(); }); };
-    setSize(760, 480);
+    prev.onClick = [this] {
+        const juce::ScopedLock sl(proc.lock);
+        if (!proc.scanning() && !proc.storing()) proc.engine.previous(proc.show);
+    };
+    go.onClick = [this] {
+        const juce::ScopedLock sl(proc.lock);
+        if (!proc.scanning() && !proc.storing()) proc.engine.go(proc.show);
+    };
+    go.setColour(juce::TextButton::buttonColourId, colours::live);
+    liveBox.setColour(juce::Label::backgroundColourId, colours::live);
+    nextBox.setColour(juce::Label::backgroundColourId, colours::next);
+    liveBox.setJustificationType(juce::Justification::centred);
+    nextBox.setJustificationType(juce::Justification::centred);
+
+    setSize(1280, 628);
+    timerCallback();
     startTimerHz(10);
 }
 
+Editor::~Editor() {
+    matrix.reset();
+    portsWindow.reset();
+    table.setModel(nullptr);
+    setLookAndFeel(nullptr);
+}
+
 void Editor::resized() {
-    auto area = getLocalBounds().reduced(10);
-    status.setBounds(area.removeFromBottom(22));
-    auto transport = area.removeFromBottom(50);
-    prev.setBounds(transport.removeFromLeft(120).reduced(4));
-    go.setBounds(transport.reduced(4));
+    auto area = getLocalBounds().reduced(12);
 
-    auto left = area.removeFromLeft(460);
-    auto row2 = left.removeFromBottom(30);
-    auto row1 = left.removeFromBottom(30);
-    for (auto* b : { &store, &update, &erase, &addCue })
-        b->setBounds(row1.removeFromLeft(115).reduced(2));
-    for (auto* b : { &remove, &up, &down })
-        b->setBounds(row2.removeFromLeft(115).reduced(2));
-    list.setBounds(left);
-
-    area.removeFromLeft(10);
-    name.setBounds(area.removeFromTop(26));
-    notes.setBounds(area.removeFromTop(120).withTrimmedTop(4));
-    fade.setBounds(area.removeFromTop(32));
-    scope.setBounds(area.removeFromTop(30).reduced(0, 2));
-    safes.setBounds(area.removeFromTop(30).reduced(0, 2));
+    auto top = area.removeFromTop(30);
+    title.setBounds(top.removeFromLeft(320));
+    lockButton.setBounds(top.removeFromRight(96));
+    top.removeFromRight(8);
+    if (scan.isVisible()) {
+        scan.setBounds(top.removeFromRight(110));
+        top.removeFromRight(8);
+    }
+    linkChoice.setBounds(top.removeFromRight(150));
+    top.removeFromRight(8);
+    if (portsButton.isVisible()) {
+        portsButton.setBounds(top.removeFromRight(110));
+        top.removeFromRight(12);
+    }
+    status.setBounds(top);
     area.removeFromTop(12);
-    scan.setBounds(area.removeFromTop(30));
-    linkChoice.setBounds(area.removeFromTop(30).withTrimmedTop(4));
+
+    auto transport = area.removeFromBottom(76);
+    prev.setBounds(transport.removeFromLeft(200));
+    transport.removeFromLeft(10);
+    liveBox.setBounds(transport.removeFromLeft(190));
+    transport.removeFromLeft(10);
+    nextBox.setBounds(transport.removeFromLeft(190));
+    transport.removeFromLeft(10);
+    go.setBounds(transport);
+    area.removeFromBottom(12);
+
+    auto left = area.removeFromLeft(760);
+    auto buttons = left.removeFromBottom(38).reduced(0, 5);
+    erase.setBounds(buttons.removeFromRight(110));
+    for (auto* b : { &addCue, &remove, &up, &down }) {
+        b->setBounds(buttons.removeFromLeft(110));
+        buttons.removeFromLeft(8);
+    }
+    table.setBounds(left);
+
+    area.removeFromLeft(12);
+    auto safeArea = area.removeFromBottom(124);
+    safeGroup.setBounds(safeArea);
+    safeArea.reduce(16, 14);
+    safes.setBounds(safeArea.removeFromBottom(36));
+    safeSummary.setBounds(safeArea.removeFromBottom(36).withTrimmedTop(6));
+
+    area.removeFromBottom(10);
+    sceneGroup.setBounds(area);
+    auto inner = area.reduced(16, 12);
+    inner.removeFromTop(8);
+    name.setBounds(inner.removeFromTop(28));
+    inner.removeFromTop(8);
+    auto bottom = inner.removeFromBottom(28);
+    leftOut.setBounds(bottom);
+    inner.removeFromBottom(8);
+    auto actions = inner.removeFromBottom(28);
+    const int third = (actions.getWidth() - 16) / 3;
+    store.setBounds(actions.removeFromLeft(third));
+    actions.removeFromLeft(8);
+    update.setBounds(actions.removeFromLeft(third));
+    actions.removeFromLeft(8);
+    preview.setBounds(actions);
+    inner.removeFromBottom(8);
+    auto ticks = inner.removeFromBottom(26);
+    recallLabel.setBounds(ticks.removeFromLeft(60));
+    for (auto& r : recall) r.setBounds(ticks.removeFromLeft(78));
+    inner.removeFromBottom(8);
+    auto fadeRow = inner.removeFromBottom(26);
+    fadeLabel.setBounds(fadeRow.removeFromLeft(50));
+    fadeAll.setBounds(fadeRow.removeFromRight(100));
+    fadeRow.removeFromRight(8);
+    fade.setBounds(fadeRow);
+    inner.removeFromBottom(8);
+    notes.setBounds(inner);
 }
 
 void Editor::paint(juce::Graphics& g) {
     g.fillAll(getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId));
+}
+
+void Editor::selectCue(int row) {
+    table.updateContent();
+    table.selectRow(row);
+    timerCallback();
 }
 
 int Editor::getNumRows() {
@@ -124,78 +281,169 @@ int Editor::getNumRows() {
     return (int) proc.show.cues.size();
 }
 
-void Editor::paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool isSelected) {
+void Editor::paintRowBackground(juce::Graphics& g, int row, int w, int h, bool isSelected) {
     const juce::ScopedLock sl(proc.lock);
-    if (row < 0 || row >= (int) proc.show.cues.size()) return;
-    if (row == proc.show.position) g.fillAll(juce::Colours::darkgreen);
-    else if (isSelected) g.fillAll(juce::Colours::darkslateblue);
-    if (auto* s = proc.show.find(proc.show.cues[row])) {
-        g.setColour(juce::Colours::white);
-        g.drawText(juce::String(row + 1) + "   " + juce::String::fromUTF8(s->name.c_str())
-                       + "   (" + juce::String(s->fadeSeconds, 1) + " s)",
-                   8, 0, w - 8, h, juce::Justification::centredLeft);
+    if (row == proc.show.position) g.fillAll(colours::live);
+    else if (row == proc.show.nextCue()) g.fillAll(colours::next);
+    else if (row % 2) g.fillAll(juce::Colours::white.withAlpha(0.03f));
+    if (isSelected) {
+        g.setColour(juce::Colours::white.withAlpha(0.8f));
+        g.drawRect(0, 0, w, h, 1);
     }
 }
 
-void Editor::selectedRowsChanged(int) {
+void Editor::paintCell(juce::Graphics& g, int row, int column, int w, int h, bool) {
     const juce::ScopedLock sl(proc.lock);
-    auto* s = selected();
-    name.setText(s ? juce::String::fromUTF8(s->name.c_str()) : juce::String(), false);
-    notes.setText(s ? juce::String::fromUTF8(s->notes.c_str()) : juce::String(), false);
-    fade.setValue(s ? s->fadeSeconds : 0.0, juce::dontSendNotification);
+    if (row < 0 || row >= (int) proc.show.cues.size()) return;
+    const auto* s = proc.show.find(proc.show.cues[(size_t) row]);
+    if (s == nullptr) return;
+    juce::String text;
+    if (column == CueColumn) text = juce::String(row + 1);
+    else if (column == SceneColumn) text = utf8(s->name);
+    else if (column == StateColumn)
+        text = juce::String(row == proc.show.position ? "LIVE " : "")
+             + (row == proc.show.nextCue() ? "NEXT" : "");
+    else if (column == FadeColumn) text = juce::String(s->fadeSeconds, 1) + " s";
+    else if (column == RecallColumn) text = recallText(*s, hasSends(proc.show.link));
+    else text = utf8(s->notes).replaceCharacter('\n', ' ');
+    g.setColour(juce::Colours::white);
+    g.setFont(juce::Font(juce::FontOptions(14.0f, column == StateColumn ? juce::Font::bold : juce::Font::plain)));
+    g.drawText(text, 8, 0, w - 10, h, juce::Justification::centredLeft);
 }
 
-void Editor::listBoxItemDoubleClicked(int row, const juce::MouseEvent&) {
+void Editor::selectedRowsChanged(int) { showScene(); }
+
+// Picking a cue makes it what GO fires, including the live one.
+void Editor::cellClicked(int row, int, const juce::MouseEvent&) {
+    {
+        const juce::ScopedLock sl(proc.lock);
+        if (!proc.storing()) proc.show.cued = row;
+    }
+    timerCallback();
+}
+
+void Editor::cellDoubleClicked(int row, int, const juce::MouseEvent&) {
     const juce::ScopedLock sl(proc.lock);
-    if (!proc.scanning()) proc.engine.fire(proc.show, row);
+    if (!proc.scanning() && !proc.storing() && !proc.show.locked) proc.engine.fire(proc.show, row);
+}
+
+void Editor::showScene() {
+    const juce::ScopedLock sl(proc.lock);
+    auto* s = selected();
+    sceneGroup.setText(s ? "Selected scene (cue " + juce::String(table.getSelectedRow() + 1) + ")"
+                         : juce::String("No scene selected"));
+    // Leave whatever is being typed in alone.
+    if (!name.hasKeyboardFocus(true)) name.setText(s ? utf8(s->name) : juce::String(), false);
+    if (!notes.hasKeyboardFocus(true)) notes.setText(s ? utf8(s->notes) : juce::String(), false);
+    if (!fade.isMouseButtonDown(true))
+        fade.setValue(s ? s->fadeSeconds : 0.0, juce::dontSendNotification);
+    for (int i = 0; i < 5; ++i)
+        recall[i].setToggleState(s != nullptr && !s->exclude.kinds.count(recallKinds[i].kind)
+                                     && (recallKinds[i].kind != snap::Kind::Send || hasSends(proc.show.link)),
+                                 juce::dontSendNotification);
 }
 
 void Editor::timerCallback() {
+    int stored = -1;
     {
         const juce::ScopedLock sl(proc.lock);
-        juce::String text = juce::String((int) proc.show.strips.size()) + " channels";
-        if (!proc.connected) text = "Not connected: another instance is connected, or the ports could not be opened";
-        else if (proc.engine.live.empty()) text = "Ports open, no mixer data yet: nothing to store";
-        if (proc.scanning()) text = "Scanning channel types...";
-        status.setText(text, juce::dontSendNotification);
-        const bool ready = !proc.engine.live.empty() && !proc.scanning();
-        store.setEnabled(ready);
-        update.setEnabled(ready);
-        scan.setEnabled(proc.connected && !proc.scanning() && proc.link->canScan());
-        linkChoice.setSelectedId(proc.show.link == "osc" ? 2 : 1, juce::dontSendNotification);
+        std::swap(stored, proc.storedCue);
     }
-    list.updateContent();
-    list.repaint();
+    if (stored >= 0) {
+        table.updateContent();
+        table.selectRow(stored);
+    }
+    {
+        const juce::ScopedLock sl(proc.lock);
+        const auto& show = proc.show;
+        const bool locked = show.locked || proc.storing(), scanning = proc.scanning();
+        if (proc.storing()) {
+            matrix.reset();
+            portsWindow.reset();
+        }
+        lockButton.setEnabled(!proc.storing());
+        const bool busy = proc.link != nullptr && proc.link->sendsBusy();
+        const bool ready = !proc.engine.live.empty() && !scanning && !busy;
+        const bool have = selected() != nullptr;
+
+        juce::String text = "Connected, " + juce::String((int) show.strips.size()) + " channels";
+        if (!proc.connected) text = "Not connected";
+        else if (proc.engine.live.empty()) text = "Waiting for mixer data";
+        if (scanning) text = "Scanning channel types...";
+        if (busy) text = proc.storing() ? "Storing: reading the mixer..." : "Sending to the mixer...";
+        else if (proc.link != nullptr && proc.link->sendsNotFound())
+            text << ", no sends found";
+        status.setText(text, juce::dontSendNotification);
+
+        if (!title.hasKeyboardFocus(true)) title.setText(utf8(show.title), false);
+        lockButton.setToggleState(locked, juce::dontSendNotification);
+        linkChoice.setSelectedId(show.link == "osc" ? 2 : show.link == "ardour" ? 3 : 1, juce::dontSendNotification);
+
+        title.setReadOnly(locked);
+        name.setReadOnly(locked || !have);
+        notes.setReadOnly(locked || !have);
+        linkChoice.setEnabled(!locked);
+        portsButton.setEnabled(!locked && show.link == "mcu");
+        scan.setEnabled(!locked && proc.connected && !scanning && proc.link->canScan());
+        go.setEnabled(!proc.storing());
+        prev.setEnabled(!proc.storing());
+        for (auto* b : { &remove, &up, &down, &erase, &leftOut }) b->setEnabled(!locked && have);
+        addCue.setEnabled(!locked && !show.scenes.empty());
+        store.setEnabled(!locked && ready);
+        update.setEnabled(!locked && ready && have);
+        preview.setEnabled(ready && have && !proc.storing());
+        safes.setEnabled(!locked);
+        fade.setEnabled(!locked && have);
+        fadeAll.setEnabled(!locked && have);
+        for (int i = 0; i < 5; ++i)
+            recall[i].setEnabled(!locked && have
+                                 && (recallKinds[i].kind != snap::Kind::Send || hasSends(show.link)));
+
+        const auto filter = show.safes.followed(show.strips);
+        int controls = 0, channels = 0;
+        for (auto& entry : show.strips) {
+            int here = 0;
+            for (auto& c : matrixColumns(show.link))
+                here += filter.matches({ entry.first, c.kind, c.index });
+            controls += here;
+            channels += here > 0;
+        }
+        safeSummary.setText(juce::String(controls) + " controls safed on " + juce::String(channels) + " channels",
+                            juce::dontSendNotification);
+
+        auto cueName = [&](int cue) -> juce::String {
+            if (cue < 0 || cue >= (int) show.cues.size()) return "-";
+            const auto* s = show.find(show.cues[(size_t) cue]);
+            return s ? juce::String(cue + 1) + "  " + utf8(s->name) : juce::String("-");
+        };
+        liveBox.setText("LIVE\n" + cueName(show.position), juce::dontSendNotification);
+        nextBox.setText("NEXT\n" + cueName(show.nextCue()), juce::dontSendNotification);
+    }
+    showScene();
+    table.updateContent();
+    table.repaint();
 }
 
 snap::Scene* Editor::selected() {
-    const int r = list.getSelectedRow();
+    const int r = table.getSelectedRow();
     if (r < 0 || r >= (int) proc.show.cues.size()) return nullptr;
     for (auto& s : proc.show.scenes)
-        if (s.id == proc.show.cues[r]) return &s;
+        if (s.id == proc.show.cues[(size_t) r]) return &s;
     return nullptr;
 }
 
 void Editor::edit(const std::function<void(snap::Scene&)>& fn) {
     const juce::ScopedLock sl(proc.lock);
+    if (proc.show.locked) return;
     if (auto* s = selected()) fn(*s);
 }
 
-void Editor::storeNew() {
-    const juce::ScopedLock sl(proc.lock);
-    if (proc.engine.live.empty()) return;
-    int id = 1;
-    for (auto& s : proc.show.scenes) id = juce::jmax(id, s.id + 1);
-    proc.show.store(id, "Scene " + std::to_string(id), proc.engine.live);
-    proc.show.addCue(id);
-    list.updateContent();
-    list.selectRow((int) proc.show.cues.size() - 1);
-}
+void Editor::storeNew() { proc.store(0); }
 
 void Editor::move(int delta) {
     const juce::ScopedLock sl(proc.lock);
-    const int row = list.getSelectedRow();
-    if (proc.show.moveCue(row, delta)) list.selectRow(row + delta);
+    const int row = table.getSelectedRow();
+    if (proc.show.moveCue(row, delta)) table.selectRow(row + delta);
 }
 
 void Editor::showAddCueMenu() {
@@ -203,85 +451,54 @@ void Editor::showAddCueMenu() {
     const juce::ScopedLock sl(proc.lock);
     for (auto& s : proc.show.scenes) {
         const int id = s.id;
-        menu.addItem(juce::String::fromUTF8(s.name.c_str()),
-                     [safeThis = juce::Component::SafePointer<Editor>(this), id] {
-                         if (safeThis == nullptr) return;
-                         const juce::ScopedLock inner(safeThis->proc.lock);
-                         safeThis->proc.show.addCue(id);
-                     });
+        menu.addItem(utf8(s.name), [safeThis = juce::Component::SafePointer<Editor>(this), id] {
+            if (safeThis == nullptr) return;
+            const juce::ScopedLock inner(safeThis->proc.lock);
+            if (!safeThis->proc.show.locked) safeThis->proc.show.addCue(id);
+        });
     }
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(addCue));
 }
 
-void Editor::toggle(int sceneId, const std::function<void(snap::Filter&)>& fn) {
-    const juce::ScopedLock sl(proc.lock);
-    // Edit in current positions, then record the names the entries refer to.
-    auto apply = [&](snap::Filter& filter) {
-        filter = filter.followed(proc.show.strips);
-        fn(filter);
-        filter.remember(proc.show.strips);
-    };
-    if (sceneId == 0) { apply(proc.show.safes); return; }
-    for (auto& s : proc.show.scenes)
-        if (s.id == sceneId) apply(s.exclude);
+void Editor::showPreview() {
+    juce::String text;
+    {
+        const juce::ScopedLock sl(proc.lock);
+        auto* s = selected();
+        if (s == nullptr) return;
+        const auto list = proc.engine.changes(*s, proc.show.safes, proc.show.strips);
+        for (auto& c : list) {
+            auto found = proc.show.strips.find(c.id.strip);
+            text << (found != proc.show.strips.end() ? utf8(found->second)
+                                                     : "Channel " + juce::String(c.id.strip + 1))
+                 << "   ";
+            for (auto& k : recallKinds)
+                if (k.kind == c.id.kind) text << k.label;
+            if (c.id.kind == snap::Kind::Send) text << " " << (c.id.index + 1);
+            text << "   " << (c.known ? valueText(c.id, c.from) : juce::String("?"))
+                 << " -> " << valueText(c.id, c.to) << "\n";
+        }
+        if (list.empty()) text = "Nothing would change.";
+    }
+    auto view = std::make_unique<juce::TextEditor>();
+    view->setMultiLine(true);
+    view->setReadOnly(true);
+    view->setText(text, false);
+    view->setSize(420, 300);
+    juce::CallOutBox::launchAsynchronously(std::move(view),
+                                           getLocalArea(&preview, preview.getLocalBounds()), this);
 }
 
-void Editor::showFilterMenu(int sceneId, juce::Component& target) {
-    const juce::ScopedLock sl(proc.lock);
-    const snap::Filter* source = &proc.show.safes;
-    if (sceneId != 0) {
-        auto* scene = proc.show.find(sceneId);
-        if (scene == nullptr) return;
-        source = &scene->exclude;
-    }
-    const snap::Filter shown = source->followed(proc.show.strips);
-    const snap::Filter* filter = &shown;
-    const juce::Component::SafePointer<Editor> safeThis(this);
-    auto item = [&](juce::PopupMenu& menu, const juce::String& label, bool ticked,
-                    std::function<void(snap::Filter&)> change) {
-        menu.addItem(label, true, ticked, [safeThis, sceneId, change] {
-            if (safeThis != nullptr) safeThis->toggle(sceneId, change);
+void Editor::openPorts() {
+    portsWindow = std::make_unique<PortsWindow>(proc,
+        [safeThis = juce::Component::SafePointer<Editor>(this)] {
+            if (safeThis != nullptr) safeThis->portsWindow.reset();
         });
-    };
+}
 
-    juce::PopupMenu menu;
-    menu.addSectionHeader(sceneId == 0 ? "Ticked = never recalled" : "Ticked = this scene leaves it alone");
-    for (auto kind : { snap::Kind::Level, snap::Kind::Pan, snap::Kind::Send, snap::Kind::Mute, snap::Kind::Solo })
-        item(menu, "All: " + juce::String(kindName(kind)), filter->kinds.count(kind) > 0,
-             [kind](snap::Filter& f) { flip(f.kinds, kind); });
-
-    // Whole channel types, as found by the last scan.
-    std::map<std::string, std::vector<int>> byType;
-    for (auto& [id, label] : proc.show.strips)
-        if (auto found = proc.show.types.find(label); found != proc.show.types.end())
-            byType[found->second].push_back(id);
-    for (auto& entry : byType) {
-        const auto ids = entry.second;
-        bool all = true;
-        for (int id : ids) all = all && filter->strips.count(id) > 0;
-        item(menu, "Type: " + juce::String(entry.first), all, [ids, all](snap::Filter& f) {
-            for (int id : ids) {
-                if (all) f.strips.erase(id);
-                else f.strips.insert(id);
-            }
+void Editor::openMatrix(int sceneId) {
+    matrix = std::make_unique<SafeWindow>(proc, sceneId,
+        [safeThis = juce::Component::SafePointer<Editor>(this)] {
+            if (safeThis != nullptr) safeThis->matrix.reset();
         });
-    }
-    menu.addSeparator();
-
-    for (auto& [id, label] : proc.show.strips) {
-        const int strip = id;
-        juce::PopupMenu sub;
-        item(sub, "Whole channel", filter->strips.count(strip) > 0,
-             [strip](snap::Filter& f) { flip(f.strips, strip); });
-        sub.addSeparator();
-        for (auto& [param, value] : proc.engine.live) {
-            if (param.strip != strip) continue;
-            const auto p = param;
-            item(sub, juce::String(kindName(p.kind))
-                          + (p.kind == snap::Kind::Send ? " " + juce::String(p.index + 1) : juce::String()),
-                 filter->params.count(p) > 0, [p](snap::Filter& f) { flip(f.params, p); });
-        }
-        menu.addSubMenu(juce::String::fromUTF8(label.c_str()), sub);
-    }
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(target));
 }

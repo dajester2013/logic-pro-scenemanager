@@ -9,8 +9,7 @@
 namespace {
 
 constexpr int kLogicPort = 7000;        // Logic's OSC receiver
-constexpr int kFirstPort = 9000;        // one port per device
-constexpr double kPokeEvery = 1.5;
+constexpr int kOurPort = 9000;
 
 // Logic ignores devices on loopback, so we need a real network address.
 juce::String networkAddress() {
@@ -24,26 +23,21 @@ juce::String networkAddress() {
 
 } // namespace
 
-OscLink::OscLink() : juce::Thread("Snapshots OSC") {
-    for (auto& unit : units)
-        unit.device = snap::osc::Device([this, &unit](const snap::osc::Bytes& b) {
-            unit.socket.write(address, kLogicPort, b.data(), (int) b.size());
-        });
-}
+OscLink::OscLink()
+    : juce::Thread("Snapshots OSC"),
+      walker([this](const snap::osc::Bytes& b) { socket.write(address, kLogicPort, b.data(), (int) b.size()); }) {}
 
 OscLink::~OscLink() {
     signalThreadShouldExit();
     stopThread(1000);
-    for (auto& unit : units) unit.socket.shutdown();
-    // The Bonjour advertisements are deliberately left running: see advertise().
+    socket.shutdown();
+    // The Bonjour advertisement is deliberately left running: see advertise().
 }
 
 bool OscLink::open() {
     address = networkAddress();
-    if (address.isEmpty()) return false;
-    for (int i = 0; i < snap::osc::kDevices; ++i)
-        if (!units[(size_t) i].socket.bindToPort(kFirstPort + i)) return false;
-    for (int i = 0; i < snap::osc::kDevices; ++i) advertise(i);
+    if (address.isEmpty() || !socket.bindToPort(kOurPort)) return false;
+    advertise();
     startThread();
     return true;
 }
@@ -51,14 +45,14 @@ bool OscLink::open() {
 // Registers the service Logic looks for, in a separate process. It must outlive the
 // plugin: the original project measured Logic crashing when the service of a connected
 // device disappears. So it is never stopped here.
-void OscLink::advertise(int unit) {
+void OscLink::advertise() {
    #if JUCE_MAC
-    const std::string n = std::to_string(unit + 1);
+    const std::string n = "1";
     const std::string check = "/usr/bin/pgrep -f 'dns-sd -P Snapshots" + n + " ' >/dev/null";
     if (std::system(check.c_str()) == 0) return;
     const std::string name = "Snapshots" + n + " [iPad] (TouchOSC)",
                       host = "snapshots" + n + ".local",
-                      port = std::to_string(kFirstPort + unit),
+                      port = std::to_string(kOurPort),
                       ip = address.toStdString();
     const char* args[] = { "/usr/bin/dns-sd", "-P", name.c_str(), "_osc._udp", "local",
                            port.c_str(), host.c_str(), ip.c_str(), nullptr };
@@ -69,79 +63,61 @@ void OscLink::advertise(int unit) {
     posix_spawn(&pid, args[0], nullptr, &attributes, const_cast<char* const*>(args), environ);
     posix_spawnattr_destroy(&attributes);
    #else
-    juce::ignoreUnused(unit);
    #endif
 }
 
 void OscLink::send(const snap::ParamId& p, double value) {
-    const int unit = p.strip / snap::osc::kStrips, channel = p.strip % snap::osc::kStrips;
-    if (p.strip < 0 || unit >= snap::osc::kDevices) return;
     const juce::ScopedLock sl(state);
-    auto& device = units[(size_t) unit].device;
-    if (p.kind == snap::Kind::Level) device.setLevel(channel, value);
-    else if (p.kind == snap::Kind::Pan) device.setPan(channel, value);
-    else if (p.kind == snap::Kind::Send) device.setSend(channel, p.index, value);
-    else if (p.kind == snap::Kind::Mute) device.setMute(channel, value >= 0.5);
-    else if (p.kind == snap::Kind::Solo) device.setSolo(channel, value >= 0.5);
+    walker.set(p, value);
 }
 
 void OscLink::tick(double seconds) {
-    const juce::ScopedLock sl(state);
-    for (auto& unit : units) {
-        if (unit.heard) {
-            if (refreshStep >= 2) unit.device.tick(seconds);
-        } else if ((unit.sincePoke += seconds) >= kPokeEvery) {
-            // A button press from the advertised address raises Logic's "wants to
-            // connect" alert. Bank down does nothing at the first bank.
-            unit.sincePoke = 0;
-            unit.device.press("/1/bank-");
-        }
+    std::vector<snap::osc::Walker::Event> events;
+    {
+        const juce::ScopedLock sl(state);
+        events = walker.tick(seconds);
     }
-    // Logic only sends values that change: step the bank away and back once to get
-    // them. Grouped devices bank together, so only the first one does this.
-    if (units[0].heard && refreshStep < 2 && (sinceHeard += seconds) >= 3.0) {
-        sinceHeard = 2.0;
-        units[0].device.press(refreshStep++ == 0 ? "/1/bank+" : "/1/bank-");
-    }
+    deliver(events);
 }
 
 void OscLink::resync() {
-    for (int i = 0; i < snap::osc::kDevices; ++i) {
-        std::vector<snap::LinkEvent> events;
-        {
-            const juce::ScopedLock sl(state);
-            events = units[(size_t) i].device.snapshot();
-        }
-        deliver(i, events);
+    std::vector<snap::osc::Walker::Event> events;
+    {
+        const juce::ScopedLock sl(state);
+        events = walker.snapshot();
     }
+    deliver(events);
+}
+
+void OscLink::readSends(const std::vector<int>&) {
+    const juce::ScopedLock sl(state);
+    walker.refresh();
+}
+
+bool OscLink::sendsBusy() const {
+    const juce::ScopedLock sl(state);
+    return walker.heard() && walker.busy();
 }
 
 void OscLink::run() {
     juce::HeapBlock<std::uint8_t> buffer(65536);
     while (!threadShouldExit()) {
-        bool idle = true;
-        for (int i = 0; i < snap::osc::kDevices; ++i) {
-            auto& unit = units[(size_t) i];
-            if (unit.socket.waitUntilReady(true, 0) != 1) continue;
-            idle = false;
-            juce::String from;
-            int fromPort = 0;
-            const int size = unit.socket.read(buffer.get(), 65536, false, from, fromPort);
-            // Only Logic on this machine, which sends from the advertised address.
-            if (size <= 0 || from != address) continue;
-            std::vector<snap::LinkEvent> events;
-            {
-                const juce::ScopedLock sl(state);
-                unit.heard = true;
-                events = unit.device.receive(buffer.get(), (size_t) size);
-            }
-            deliver(i, events);
+        if (socket.waitUntilReady(true, 20) != 1) continue;
+        juce::String from;
+        int fromPort = 0;
+        const int size = socket.read(buffer.get(), 65536, false, from, fromPort);
+        // Only Logic on this machine, which sends from the advertised address.
+        if (size <= 0 || from != address) continue;
+        std::vector<snap::osc::Walker::Event> events;
+        {
+            const juce::ScopedLock sl(state);
+            events = walker.receive(buffer.get(), (size_t) size);
         }
-        if (idle) wait(5);
+        deliver(events);
     }
 }
 
-void OscLink::deliver(int unit, const std::vector<snap::LinkEvent>& events) {
+void OscLink::deliver(const std::vector<snap::osc::Walker::Event>& events) {
     if (onEvent)
-        for (auto& e : events) onEvent(unit * snap::osc::kStrips + e.channel, e);
+        for (auto& e : events) onEvent(e.first, e.second);
 }

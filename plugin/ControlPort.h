@@ -8,7 +8,7 @@ public:
     enum class Command { Go, Previous, Fire };
     std::function<void(Command, int)> onCommand;   // called on the MIDI thread
 
-    void open();
+    void open(const juce::String& portName);   // the name is ignored on macOS
     void close();
 
 private:

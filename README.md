@@ -13,6 +13,10 @@ Two ways of reaching Logic, chosen in the plugin: Mackie Control (`docs/mackie.m
 Insert **Snapshots** on a spare track or aux in your template, then use
 File > Save as Template. The show is stored in the plugin's state.
 
+## Windows
+
+See `docs/windows.md`.
+
 ## Core tests (any platform)
 
     clang++ -std=c++17 core/*.cpp core/mcu/*.cpp core/osc/*.cpp tests/tests.cpp -o core_tests && ./core_tests
@@ -20,22 +24,30 @@ File > Save as Template. The show is stored in the plugin's state.
 ## Layout
 
 - `core/mcu/`, `core/osc/` the two protocols; `plugin/mcu/`, `plugin/osc/` their links
+- `preview/` runs the editor on made-up data (build the `SnapshotsPreview` target)
 - `core/` scenes, safes, show list, crossfade engine, save format
 - `plugin/` JUCE Audio Unit, editor, virtual Mackie Control units
 - `tests/` core tests
 
 ## Using it
 
-- **Store new** saves the current mixer as a scene and adds a cue. Double-click a cue to fire it.
-- **Global safes** and **Scene recall scope** work by type, channel or single parameter.
-- **Scan channels** finds channel types, which can then be safed as a group.
+- **Store new** saves the current mixer as a scene and adds a cue. GO fires the cue you click (even the live
+  one), otherwise the following one. Double-click fires at once.
+- **Recall** ticks choose what a scene moves; **Channels left out of this scene** does it per channel.
+- **Open safe matrix**: ticked cells are never recalled. Drag to paint; click a channel or column
+  heading for the whole line.
+- **Apply to all** gives every scene the selected scene's fade time.
+- **Preview changes** lists what firing the selected scene would move.
+- **Show Lock** blocks editing; GO and Previous still work.
+- **Scan channels** finds channel types, which become tabs in the matrix.
 - MIDI into `Snapshots Control`: CC 80 GO, CC 81 Previous, CC 82 fire cue number.
 - Only one instance connects.
 
 ## Not done
 
 - Any testing in Logic
-- Sends, insert bypass, plugin parameters, instrument on/off
+- Sends over Mackie; insert bypass, plugin parameters, instrument on/off
+- Point cues (4.5), multiple named shows
 
 ## CI build
 

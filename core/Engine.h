@@ -1,5 +1,6 @@
 #pragma once
 #include <functional>
+#include <vector>
 #include "Model.h"
 
 namespace snap {
@@ -14,6 +15,10 @@ public:
 
     // Channels are followed by name to their current position (see follow()); one that
     // cannot be identified is left alone. Safes and recall scope follow too.
+    struct Change { ParamId id; bool known; double from, to; };
+    // What recalling the scene would move, in current positions.
+    std::vector<Change> changes(const Scene& scene, const Filter& safes,
+                                const std::map<int, std::string>& current = {}) const;
     void recall(const Scene& scene, const Filter& safes,
                 const std::map<int, std::string>& current = {});
     void tick(double seconds);

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Ardour 8 Mackie device: main unit plus 7 extenders, laid out like Ardour's own files. -->
+<MackieProtocolDevice>
+  <Name value="Snapshots 64"/>
+  <Strips value="8"/>
+  <MasterFader value="yes"/>
+  <TimecodeDisplay value="no"/>
+  <TwoCharacterDisplay value="no"/>
+  <Extenders value="7"/>
+  <MasterPosition value="1"/>
+  <GlobalControls value="no"/>
+  <JogWheel value="no"/>
+  <TouchSenseFaders value="yes"/>
+  <NoHandShake value="yes"/>
+  <HasMeters value="no"/>
+</MackieProtocolDevice>

@@ -52,6 +52,10 @@ std::string save(const Show& show) {
         o << "type " << std::quoted(name) << ' ' << std::quoted(type) << '\n';
     for (int c : show.cues) o << "cue " << c << '\n';
     o << "link " << show.link << '\n';
+    o << "title " << std::quoted(show.title) << '\n';
+    o << "locked " << (show.locked ? 1 : 0) << '\n';
+    for (auto& [key, name] : show.ports)
+        o << "port " << std::quoted(key) << ' ' << std::quoted(name) << '\n';
     o << "position " << show.position << '\n';
     return o.str();
 }
@@ -90,11 +94,19 @@ bool load(const std::string& text, Show& out) {
             if (!(i >> std::quoted(name) >> std::quoted(type))) return false;
             show.types[name] = type;
         } else if (tag == "link") {
-            if (!(i >> show.link) || (show.link != "mcu" && show.link != "osc")) return false;
+            if (!(i >> show.link) || (show.link != "mcu" && show.link != "osc" && show.link != "ardour")) return false;
         } else if (tag == "cue") {
             int c;
             if (!(i >> c)) return false;
             show.cues.push_back(c);
+        } else if (tag == "title") {
+            if (!(i >> std::quoted(show.title))) return false;
+        } else if (tag == "locked") {
+            if (!(i >> show.locked)) return false;
+        } else if (tag == "port") {
+            std::string key, name;
+            if (!(i >> std::quoted(key) >> std::quoted(name))) return false;
+            show.ports[key] = name;
         } else if (tag == "position") {
             if (!(i >> show.position)) return false;
         } else return false;

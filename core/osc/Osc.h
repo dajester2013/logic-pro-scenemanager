@@ -12,7 +12,6 @@
 namespace snap::osc {
 
 constexpr int kStrips = 8;              // one device shows one bank of 8
-constexpr int kDevices = 8;             // grouped side by side, as Mackie extenders are
 constexpr int kSends = 3;
 
 using Bytes = std::vector<std::uint8_t>;
@@ -22,10 +21,17 @@ struct Message {
     bool hasNumber = false, hasText = false;
     float number = 0;
     std::string text;
+    struct Arg { bool isText = false; float number = 0; std::string text; };
+    std::vector<Arg> args;          // all of them; the fields above are the first
 };
+
+struct Value { bool isInt; float number; };
+inline Value i32(int v) { return { true, (float) v }; }
+inline Value f32(double v) { return { false, (float) v }; }
 
 Bytes encode(const std::string& address);                   // no argument
 Bytes encode(const std::string& address, float value);
+Bytes encodeList(const std::string& address, const std::vector<Value>& values);
 // Bundles are flattened. Malformed input yields nothing for the bad part.
 std::vector<Message> decode(const std::uint8_t* data, std::size_t size);
 
@@ -45,9 +51,9 @@ public:
     void setMute(int channel, bool on);
     void setSolo(int channel, bool on);
     void press(const std::string& address);
+    void showPage(int page);
 
 private:
-    void showPage(int page);
     void write(int page, const std::string& address, double value);
     void toggle(const char* what, int channel, bool on);
 

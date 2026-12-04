@@ -1,10 +1,15 @@
 #include "ControlPort.h"
+#include "Ports.h"
 
-void ControlPort::open() {
+void ControlPort::open(const juce::String& portName) {
+    close();
    #if JUCE_MAC
+    juce::ignoreUnused(portName);
     in = juce::MidiInput::createNewDevice("Snapshots Control", this);
-    if (in != nullptr) in->start();
+   #else
+    in = openInput(portName, this);
    #endif
+    if (in != nullptr) in->start();
 }
 
 void ControlPort::close() { in.reset(); }

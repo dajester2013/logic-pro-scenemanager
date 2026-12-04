@@ -22,12 +22,9 @@ bool silences(Kind k, double v) {
 
 Engine::Engine(Send s) : send(std::move(s)) {}
 
-void Engine::recall(const Scene& scene, const Filter& safes,
-                    const std::map<int, std::string>& current) {
-    // A new recall replaces any running fade, starting from where it got to.
-    fades.clear();
-    elapsed = 0;
-    duration = std::max(0.0, scene.fadeSeconds);
+std::vector<Engine::Change> Engine::changes(const Scene& scene, const Filter& safes,
+                                            const std::map<int, std::string>& current) const {
+    std::vector<Change> out;
     const Filter safeNow = safes.followed(current), excludeNow = scene.exclude.followed(current);
     for (auto& [stored, target] : scene.values) {
         const int strip = follow(stored.strip, scene.names, current);
@@ -38,8 +35,20 @@ void Engine::recall(const Scene& scene, const Filter& safes,
         auto it = live.find(id);
         const bool known = it != live.end();
         if (known && it->second == target) continue;
+        out.push_back({ id, known, known ? it->second : 0.0, target });
+    }
+    return out;
+}
+
+void Engine::recall(const Scene& scene, const Filter& safes,
+                    const std::map<int, std::string>& current) {
+    // A new recall replaces any running fade, starting from where it got to.
+    fades.clear();
+    elapsed = 0;
+    duration = std::max(0.0, scene.fadeSeconds);
+    for (auto& [id, known, from, target] : changes(scene, safes, current)) {
         if (duration > 0 && known && isContinuous(id.kind))
-            fades[id] = { it->second, target };
+            fades[id] = { from, target };
         // Unmute/activate happens at the start so a fade-in is audible;
         // mute/deactivate waits until the fade has finished.
         else if (duration > 0 && !isContinuous(id.kind) && silences(id.kind, target))
@@ -88,7 +97,7 @@ void Engine::forget(int strip) {
         it = it->first.strip == strip ? live.erase(it) : std::next(it);
 }
 
-bool Engine::go(Show& show) { return fire(show, show.position + 1); }
+bool Engine::go(Show& show) { return fire(show, show.nextCue()); }
 
 bool Engine::previous(Show& show) { return fire(show, show.position - 1); }
 
@@ -97,6 +106,7 @@ bool Engine::fire(Show& show, int cue) {
     const Scene* s = show.find(show.cues[cue]);
     if (!s) return false;
     show.position = cue;
+    show.cued = -1;
     recall(*s, show.safes, show.strips);
     return true;
 }

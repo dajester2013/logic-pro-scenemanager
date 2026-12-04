@@ -56,6 +56,19 @@ private:
     std::string display = std::string(112, ' ');
 };
 
+// The main unit's ninth fader. It has no display, mute or solo.
+class MasterFader {
+public:
+    // True if the message was this fader; level() is then up to date.
+    bool receive(const std::uint8_t* data, std::size_t size);
+    void set(double value, const Surface::Send& send);
+    void tick(double seconds, const Surface::Send& send);   // releases the touch
+    double level() const { return value; }                  // -1: not seen yet
+
+private:
+    double value = -1, touchLeft = 0;
+};
+
 // Finds each channel's type by stepping through Logic's Global View filters.
 class Scanner {
 public:

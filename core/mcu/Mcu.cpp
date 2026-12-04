@@ -172,6 +172,24 @@ void Surface::emit(std::uint8_t a, std::uint8_t b, std::uint8_t c) {
     if (send) send({ a, b, c });
 }
 
+bool MasterFader::receive(const std::uint8_t* d, std::size_t size) {
+    if (size != 3 || d[0] != 0xE0 + kChannels) return false;
+    value = ((d[2] << 7) | d[1]) / 16383.0;
+    return true;
+}
+
+void MasterFader::set(double wanted, const Surface::Send& send) {
+    if (touchLeft <= 0) send({ 0x90, kTouchNote + kChannels, 127 });
+    touchLeft = kTouchHold;
+    value = std::min(1.0, std::max(0.0, wanted));
+    const int v = (int) std::lround(value * 16383.0);
+    send({ 0xE0 + kChannels, (std::uint8_t) (v & 127), (std::uint8_t) (v >> 7) });
+}
+
+void MasterFader::tick(double seconds, const Surface::Send& send) {
+    if (touchLeft > 0 && (touchLeft -= seconds) <= 0) send({ 0x90, kTouchNote + kChannels, 0 });
+}
+
 void Scanner::start() {
     types.clear();
     step = 0;

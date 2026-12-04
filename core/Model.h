@@ -28,6 +28,9 @@ using Names = std::map<int, std::string>;   // strip id -> channel name
 // Returns `id` if nothing was recorded for it, and -1 if the channel cannot be identified.
 int follow(int id, const Names& recorded, const Names& current);
 
+// One column of the safe matrix.
+struct Control { Kind kind; int index; };
+
 // Used both for global safes and for per-scene recall scope.
 struct Filter {
     std::set<int> strips;
@@ -40,6 +43,16 @@ struct Filter {
     Filter followed(const Names& current) const;
     // Record names for newly referenced strips and drop unused ones.
     void remember(const Names& current);
+
+    // Matrix editing. `strips` and `columns` are everything the matrix can show, so that
+    // clearing one cell can break up a whole-channel or whole-type entry around it.
+    void setCell(const ParamId& p, bool on, const std::vector<int>& allStrips,
+                 const std::vector<Control>& columns);
+    void setStrip(int strip, bool on, const std::vector<int>& allStrips,
+                  const std::vector<Control>& columns);
+    // One column for every channel. Covers channels added later where that is possible.
+    void setColumn(const Control& column, bool on, const std::vector<int>& allStrips,
+                   const std::vector<Control>& columns);
 };
 
 struct Scene {
@@ -57,8 +70,16 @@ struct Show {
     std::vector<Scene> scenes;           // library
     std::vector<int> cues;               // show list: scene ids, repeats allowed
     Filter safes;                        // global safes
-    std::string link = "mcu";            // how to reach Logic: "mcu" or "osc"
+    std::string link = "mcu";            // "mcu" (Mackie), "osc" (Logic) or "ardour" (OSC)
     int position = -1;                   // last fired cue
+    int cued = -1;                       // cue picked for GO, if not simply the following one
+    int nextCue() const { return cued >= 0 ? cued : position + 1; }
+    std::string title = "Untitled show";
+    bool locked = false;                 // show lock: only cue firing is allowed
+    // Chosen MIDI ports (Windows), keyed "1.send", "1.receive" ... "control".
+    // An empty name means none; a missing key means the default name.
+    std::map<std::string, std::string> ports;
+    std::string port(const std::string& key) const;
 
     const Scene* find(int id) const;
     // Create or overwrite a scene from the current mixer values.

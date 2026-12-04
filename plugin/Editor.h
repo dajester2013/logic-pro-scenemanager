@@ -1,38 +1,53 @@
 #pragma once
-#include <juce_gui_basics/juce_gui_basics.h>
-#include "Processor.h"
+#include "PortsWindow.h"
+#include "SafeMatrix.h"
 
-// Show list on the left; selected scene, safes and channel scan on the right.
+// Show list on the left, selected scene and global safes on the right, transport below.
 class Editor : public juce::AudioProcessorEditor,
-               private juce::ListBoxModel, private juce::Timer {
+               private juce::TableListBoxModel, private juce::Timer {
 public:
     explicit Editor(Processor& p);
+    ~Editor() override;
     void resized() override;
     void paint(juce::Graphics& g) override;
+    void selectCue(int row);
 
 private:
     int getNumRows() override;
-    void paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool isSelected) override;
+    void paintRowBackground(juce::Graphics& g, int row, int w, int h, bool isSelected) override;
+    void paintCell(juce::Graphics& g, int row, int column, int w, int h, bool isSelected) override;
     void selectedRowsChanged(int) override;
-    void listBoxItemDoubleClicked(int row, const juce::MouseEvent&) override;
+    void cellClicked(int row, int column, const juce::MouseEvent&) override;
+    void cellDoubleClicked(int row, int column, const juce::MouseEvent&) override;
     void timerCallback() override;
 
     snap::Scene* selected();   // caller must hold proc.lock
     void edit(const std::function<void(snap::Scene&)>& fn);
+    void showScene();
     void storeNew();
     void move(int delta);
     void showAddCueMenu();
-    // sceneId 0 edits the global safes, otherwise that scene's recall scope.
-    void showFilterMenu(int sceneId, juce::Component& target);
-    void toggle(int sceneId, const std::function<void(snap::Filter&)>& fn);
+    void showPreview();
+    void openMatrix(int sceneId);
+    void openPorts();
 
     Processor& proc;
-    juce::ListBox list;
-    juce::TextButton store{"Store new"}, update{"Update"}, addCue{"Add cue..."}, remove{"Remove cue"},
-                     erase{"Delete scene"}, up{"Up"}, down{"Down"}, prev{"Previous"}, go{"GO"},
-                     safes{"Global safes..."}, scope{"Scene recall scope..."}, scan{"Scan channels"};
-    juce::TextEditor name, notes;
-    juce::Slider fade{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
-    juce::Label status;
+    juce::LookAndFeel_V4 look;
+    juce::TextEditor title, name, notes;
+    juce::Label status, fadeLabel{ {}, "Fade" }, recallLabel{ {}, "Recall" }, safeSummary;
     juce::ComboBox linkChoice;
+    juce::TextButton scan{"Scan channels"}, lockButton{"Show Lock"},
+                     addCue{"Add cue..."}, remove{"Remove cue"}, up{"Move up"}, down{"Move down"},
+                     erase{"Delete scene"}, store{"Store new"}, update{"Store"},
+                     preview{"Preview changes"}, leftOut{"Channels left out of this scene..."},
+                     safes{"Open safe matrix..."}, prev{"Previous"}, go{"GO"};
+    juce::TableListBox table;
+    juce::GroupComponent sceneGroup, safeGroup{ {}, "Global safes" };
+    juce::Slider fade{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
+    juce::ToggleButton recall[5];
+    juce::Label liveBox, nextBox;
+    std::unique_ptr<SafeWindow> matrix;
+    juce::TextButton fadeAll{"Apply to all"};
+    juce::TextButton portsButton{"MIDI Ports..."};   // not shown on macOS
+    std::unique_ptr<PortsWindow> portsWindow;
 };
