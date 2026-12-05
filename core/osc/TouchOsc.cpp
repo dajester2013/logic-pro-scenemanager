@@ -117,6 +117,12 @@ void Device::setMute(int ch, bool on) { toggle("mute", ch, on); }
 
 void Device::setSolo(int ch, bool on) { toggle("solo", ch, on); }
 
+void Device::flip(const char* what, int ch) {
+    if (ch < 0 || ch >= kStrips) return;
+    showPage(1);
+    press("/1/" + std::string(what) + "/1/" + std::to_string(ch + 1));
+}
+
 void Device::press(const std::string& address) {
     if (send) send(encode(address, 1.0f));
 }

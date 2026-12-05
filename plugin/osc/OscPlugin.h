@@ -26,5 +26,4 @@ struct OscPluginInfo {
 
 const std::vector<OscPluginInfo>& oscPlugins();
 
-std::unique_ptr<OscPlugin> createLogicPlugin();
 std::unique_ptr<OscPlugin> createArdourPlugin();

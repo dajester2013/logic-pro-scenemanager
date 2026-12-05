@@ -27,6 +27,19 @@ int follow(int id, const Names& recorded, const Names& current) {
     return here != current.end() && here->second == name ? id : -1;
 }
 
+Names withoutMirrors(const Names& shown, int size) {
+    std::map<int, Names> groups;         // group number -> slot within it -> name
+    for (auto& [id, name] : shown) groups[id / size][id % size] = name;
+    std::vector<Names> seen;
+    Names out;
+    for (auto& [group, names] : groups) {
+        if (std::find(seen.begin(), seen.end(), names) != seen.end()) continue;
+        seen.push_back(names);
+        for (auto& [slot, name] : names) out[group * size + slot] = name;
+    }
+    return out;
+}
+
 Filter Filter::followed(const Names& current) const {
     auto moved = [&](int id) {
         const int to = follow(id, names, current);

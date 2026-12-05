@@ -28,6 +28,10 @@ using Names = std::map<int, std::string>;   // strip id -> channel name
 // Returns `id` if nothing was recorded for it, and -1 if the channel cannot be identified.
 int follow(int id, const Names& recorded, const Names& current);
 
+// Drops every group of `size` slots that repeats an earlier group name for name: a surface
+// unit mirroring another one, not more channels.
+Names withoutMirrors(const Names& shown, int size);
+
 // One column of the safe matrix.
 struct Control { Kind kind; int index; };
 
@@ -68,6 +72,9 @@ struct Scene {
 
 struct Show {
     std::map<int, std::string> strips;   // id -> current name
+    // Ids handed out to channels by name, kept so a channel hidden for a while (in a closed
+    // track stack, say) comes back as the same one. Only links that need it fill this.
+    Names known;
     std::map<std::string, std::string> types;   // channel name -> type
     std::vector<Scene> scenes;           // library
     std::vector<int> cues;               // show list: scene ids, repeats allowed
@@ -76,7 +83,6 @@ struct Show {
     int position = -1;                   // last fired cue
     int cued = -1;                       // cue picked for GO, if not simply the following one
     int nextCue() const { return cued >= 0 ? cued : position + 1; }
-    std::string title = "Untitled show";
     bool locked = false;                 // show lock: only cue firing is allowed
     // Chosen MIDI ports (Windows), keyed "1.send", "1.receive" ... "control".
     // An empty name means none; a missing key means the default name.

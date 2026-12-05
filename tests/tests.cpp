@@ -1,3 +1,4 @@
+#include "../core/ax/Step.h"
 #include "../core/osc/Ardour.h"
 #include "../core/osc/Logic.h"
 #include "../core/mcu/SendSession.h"
@@ -131,8 +132,8 @@ int main() {
     mcu::Scanner scanner;
     scanner.start();
     int presses = 0, ticks = 0;
-    while (!scanner.tick(0.6, {"Kick", ""}, [&](int) { ++presses; }) && ++ticks < 100) {}
-    CHECK(!scanner.active() && presses == 9);
+    while (!scanner.tick(0.6, {"Kick", ""}, [&](int, bool down) { presses += down; }) && ++ticks < 100) {}
+    CHECK(!scanner.active() && presses == 14);
     CHECK(scanner.types["Kick"] == "Mixed");   // seen under every filter
 
     show.types["Kick"] = "Audio";
@@ -256,11 +257,28 @@ int main() {
     CHECK(wouldMove.size() == 1 && wouldMove[0].known && near(wouldMove[0].from, 0.2) && near(wouldMove[0].to, 0.6));
     CHECK(near(preview.live[{0, Kind::Level, 0}], 0.2));   // previewing moves nothing
 
+    // A mixer that is only partly in view: send even what is believed to be there already.
+    {
+        std::vector<std::pair<int, double>> out;
+        Engine blind([&](const ParamId& p, double v) { out.push_back({ p.strip, v }); });
+        blind.resendAll = true;
+        blind.live = { { { 0, Kind::Level, 0 }, 0.5 }, { { 9, Kind::Level, 0 }, 0.2 } };
+        Scene s;
+        s.values = { { { 0, Kind::Level, 0 }, 0.5 }, { { 9, Kind::Level, 0 }, 0.8 } };
+        s.fadeSeconds = 1.0;
+        CHECK(blind.changes(s, Filter{}).size() == 1);     // the preview still shows differences
+        blind.recall(s, Filter{});
+        CHECK(out.size() == 1 && out[0].first == 0);       // unchanged: once, at the start
+        blind.tick(0.5);
+        CHECK(out.size() == 2 && out[1].first == 9);       // and it takes no part in the fade
+    }
+
     Show titled;
-    titled.title = "Sunday Service";
     titled.locked = true;
     Show restored;
-    CHECK(load(save(titled), restored) && restored.title == titled.title && restored.locked);
+    CHECK(load(save(titled), restored) && restored.locked);
+    // Older saves carry a show title, which is read past.
+    CHECK(load("SNAP 1\ntitle \"Sunday Service\"\nlocked 1\n", restored) && restored.locked);
 
     mcu::MasterFader ninth;
     std::vector<mcu::Bytes> sentBytes;
@@ -334,9 +352,49 @@ int main() {
         CHECK(session.skipped() == (confirm ? 0 : 1));
     }
 
+    // Logic shows "Volume" in place of the name of a fader being moved; that is not a rename.
+    {
+        mcu::Surface surface([](const mcu::Bytes&) {});
+        auto lcd = [&](const std::string& text) {          // channel 1's name cell
+            mcu::Bytes b = { 0xF0, 0, 0, 0x66, 0x14, 0x12, 0 };
+            const auto cell = (text + "       ").substr(0, 7);
+            b.insert(b.end(), cell.begin(), cell.end());
+            b.push_back(0xF7);
+            surface.receive(b.data(), b.size());
+        };
+        int renames = 0;
+        auto run = [&](double seconds) {
+            for (double t = 0; t < seconds; t += 0.05)
+                for (auto& e : surface.tick(0.05)) renames += e.type == LinkEvent::Type::Name;
+        };
+        lcd("Kick");
+        run(1.0);
+        CHECK(renames == 1);
+        surface.setFader(0, 0.5);
+        lcd("Volume");
+        run(5.0);                                          // however long it stays up
+        lcd("Kick");
+        run(1.0);
+        CHECK(renames == 1);
+        lcd("Snare");                                      // a real rename still gets through
+        run(1.0);
+        CHECK(renames == 2);
+    }
+
+    // Extenders that mirror the first unit add no channels.
+    {
+        const Names one = { { 0, "Kick" }, { 1, "Snare" } };
+        Names three = one;
+        three.insert({ { 8, "Kick" }, { 9, "Snare" }, { 16, "Kick" }, { 17, "Snare" } });
+        CHECK(withoutMirrors(three, 8) == one);
+        Names more = one;                                   // a real second bank
+        more.insert({ { 8, "Kick" }, { 9, "Tom" } });
+        CHECK(withoutMirrors(more, 8) == more);
+    }
+
     // Logic walker: a pretend Logic with 20 channels, seen 8 at a time.
     {
-        int bank = 0;
+        int bank = 0, shift = 0;
         std::vector<osc::Bytes> replies;
         std::vector<std::pair<int, float>> faders;        // absolute channel, value
         float masterSent = -1;
@@ -363,11 +421,13 @@ int main() {
         };
         osc::Logic walker([&](const osc::Bytes& b) {
             for (auto& m : osc::decode(b.data(), b.size())) {
-                if (m.address == "/1/bank+" && bank < 2) { ++bank; show(); }
-                else if (m.address == "/1/bank-" && bank > 0) { --bank; show(); }
+                if (m.address == "/1/bank+" && bank < 2) { ++bank; shift = 0; show(); }
+                else if (m.address == "/1/bank-" && bank > 0) { --bank; shift = 0; show(); }
+                else if (m.address == "/1/bank-") shift = 0;
+                else if (m.address == "/1/track+") ++shift;
                 else if (m.address == "/1/mastervolume") masterSent = m.number;
                 else if (m.address.compare(0, 9, "/1/volume") == 0)
-                    faders.push_back({ bank * 8 + m.address.back() - '1', m.number });
+                    faders.push_back({ bank * 8 + shift + m.address.back() - '1', m.number });
             }
         });
         std::set<int> seen;
@@ -387,7 +447,7 @@ int main() {
         run(40);
         CHECK(seen.size() == 20 && !walker.busy());
         walker.set({ 17, Kind::Level, 0 }, 0.5);
-        run(20);
+        run(40);
         CHECK(faders.size() == 1 && faders[0].first == 17 && !walker.busy());
 
         // The master is reported and set outside the bank, and survives a new walk.
@@ -404,23 +464,6 @@ int main() {
                             && e.second.value == 0.25);
         CHECK(kept && !walker.busy() && masterSent == 0.25f);
 
-        // A channel moved while out of view: nothing is written to its old slot.
-        walker.set({ 17, Kind::Level, 0 }, 0.4);           // leaves the walker at the last bank
-        run(20);
-        std::swap(mixer[3], mixer[4]);
-        reordered = true;
-        faders.clear();
-        walker.set({ 3, Kind::Level, 0 }, 0.9);            // meant for T3
-        run(60);
-        CHECK(faders.empty() && !walker.busy());
-        CHECK(walker.takeMoved() && !walker.takeMoved());
-        std::string at4;
-        for (auto& e : walker.snapshot())
-            if (e.first == 4 && e.second.type == LinkEvent::Type::Name) at4 = e.second.name;
-        CHECK(at4 == "T3");
-        walker.set({ 4, Kind::Level, 0 }, 0.9);            // the repeated recall
-        run(30);
-        CHECK(faders.size() == 1 && faders[0].first == 4);
     }
 
     // A Logic whose last bank shows the final 8 channels, and says where each bank starts.
@@ -445,6 +488,7 @@ int main() {
             for (auto& m : osc::decode(b.data(), b.size())) {
                 if (m.address == "/1/bank+" && first < 12) { first = std::min(12, first + 8); show(); }
                 else if (m.address == "/1/bank-" && first > 0) { first = std::max(0, first - 8); show(); }
+                else if (m.address == "/1/track+" && first < 12) { ++first; show(); }
                 else if (m.address.compare(0, 9, "/1/volume") == 0) faders.push_back(first + m.address.back() - '1');
             }
         });
@@ -467,6 +511,112 @@ int main() {
             run(60);
             CHECK(faders.size() == 1 && faders[0] == strip && !logic.busy() && !logic.takeMoved());
         }
+    }
+
+    // Reconnecting: Logic already knows the surface and says nothing until the bank moves.
+    for (int start : { 0, 1, 2 }) {
+        int bank = start;                                  // 20 channels, 3 banks
+        std::vector<osc::Bytes> replies;
+        auto show = [&] {
+            for (int ch = 0; ch < 8; ++ch) {
+                const int at = bank * 8 + ch;
+                osc::Bytes b;
+                for (const std::string& t : { "/1/trackname" + std::to_string(ch + 1), std::string(",s"),
+                                              at < 20 ? "T" + std::to_string(at) : std::string("-") }) {
+                    b.insert(b.end(), t.begin(), t.end());
+                    b.insert(b.end(), 4 - t.size() % 4, 0);
+                }
+                replies.push_back(b);
+            }
+        };
+        osc::Logic logic([&](const osc::Bytes& b) {
+            for (auto& m : osc::decode(b.data(), b.size())) {
+                if (m.address == "/1/bank+" && bank < 2) { ++bank; show(); }
+                else if (m.address == "/1/bank-" && bank > 0) { --bank; show(); }
+            }
+        });
+        for (int n = 0; n < 80; ++n) {
+            for (auto& r : replies) logic.receive(r.data(), r.size());
+            replies.clear();
+            logic.tick(0.5);
+        }
+        std::set<int> named;
+        for (auto& e : logic.snapshot())
+            if (e.second.type == LinkEvent::Type::Name) named.insert(e.first);
+        CHECK(named.size() == 20 && !logic.busy());
+    }
+
+    // As Logic behaves: a page 1 button is dropped while page 2 shows, and the user can move
+    // the bank between two Stores without the walker knowing.
+    {
+        int bank = 0, page = 1, shift = 0;                 // 16 channels, 2 banks
+        std::vector<int> written;                          // absolute channel of each fader write
+        std::vector<osc::Bytes> replies;
+        auto show = [&] {
+            for (int ch = 0; ch < 8; ++ch) {
+                osc::Bytes b;
+                for (const std::string& t : { "/1/trackname" + std::to_string(ch + 1), std::string(",s"),
+                                              "T" + std::to_string(bank * 8 + ch) }) {
+                    b.insert(b.end(), t.begin(), t.end());
+                    b.insert(b.end(), 4 - t.size() % 4, 0);
+                }
+                replies.push_back(b);
+            }
+        };
+        osc::Logic logic([&](const osc::Bytes& b) {
+            for (auto& m : osc::decode(b.data(), b.size())) {
+                if (m.address == "/1") page = 1;
+                else if (m.address == "/2") page = 2;
+                else if (page != 1) continue;
+                else if (m.address.compare(0, 9, "/1/volume") == 0)
+                    written.push_back(bank * 8 + shift + m.address.back() - '1');
+                else if (m.address == "/1/bank+" && bank < 1) { ++bank; shift = 0; show(); }
+                else if (m.address == "/1/bank-") { shift = 0; if (bank > 0) --bank; show(); }
+                else if (m.address == "/1/track+") ++shift;
+            }
+        });
+        auto run = [&](int steps) {
+            for (int n = 0; n < steps; ++n) {
+                for (auto& r : replies) logic.receive(r.data(), r.size());
+                replies.clear();
+                logic.tick(0.5);
+            }
+        };
+        auto named = [&] {
+            std::map<int, std::string> out;
+            for (auto& e : logic.snapshot())
+                if (e.second.type == LinkEvent::Type::Name) out[e.first] = e.second.name;
+            return out;
+        };
+        show();
+        run(80);
+        CHECK(named().size() == 16 && named()[15] == "T15");
+        for (int moved : { 0, 1 }) {                       // the user picks a bank, then Store
+            bank = moved;
+            show();
+            run(4);
+            logic.refresh();
+            run(80);
+            CHECK(named().size() == 16 && named()[0] == "T0" && named()[15] == "T15" && !logic.busy());
+            CHECK(bank == 0);                              // and back to the first bank
+        }
+        logic.set({ 12, Kind::Level, 0 }, 0.5);            // a recall in the second bank
+        run(8);
+        CHECK(shift == 5);                                 // one channel at a time
+        run(20);
+        CHECK(bank == 0 && !logic.busy());
+        bank = 1;                  // moved by the user, then an apply: down first, then upwards
+        show();
+        run(4);
+        written.clear();
+        logic.set({ 12, Kind::Level, 0 }, 0.7);
+        logic.set({ 2, Kind::Level, 0 }, 0.7);
+        run(30);
+        CHECK((written == std::vector<int>{ 2, 12 }) && !logic.takeMoved() && bank == 0);
+        bank = 1;                                          // the user's own move is left alone
+        show();
+        run(20);
+        CHECK(bank == 1);
     }
 
     // Ardour: strips and sends addressed directly.
@@ -492,5 +642,50 @@ int main() {
     }
 
     std::printf(failures ? "%d failure(s)\n" : "all tests passed\n", failures);
+    // Accessibility: step until no closer, even when the target cannot be hit.
+    {
+        long long at = 0;
+        int stalls = 0, steps = 0;
+        auto get = [&] { return at; };
+        while (ax::stepToward(25, get, [&](long long t) { at += t > at ? 10 : -10; }, stalls) && steps < 50) ++steps;
+        CHECK(steps < 5 && (at == 20 || at == 30));
+        steps = 0;
+        while (ax::stepToward(99, get, [](long long) {}, stalls) && steps < 50) ++steps;
+        CHECK(steps < 5);                                  // a slider that will not move
+    }
+
+    // Ids given to channels by name survive a save.
+    {
+        Show s, copy;
+        s.known = { { 0, "Kick" }, { 3, "Sub 1" } };
+        CHECK(load(save(s), copy) && copy.known == s.known);
+    }
+
+    // Text typed to jump a fader, at points read from Logic.
+    CHECK(ax::faderText(173) == "0.0" && ax::faderText(233) == "6.0" && ax::faderText(113) == "-6.0");
+    CHECK(ax::faderText(143) == "-3.0" && ax::faderText(0) == "-96.0" && ax::faderText(83) == "-12.0");
+
+    // Only a recall without a fade time is marked as one to jump.
+    {
+        std::vector<bool> jumps;
+        Engine* self = nullptr;
+        Engine e([&](const ParamId&, double) { jumps.push_back(self->immediate()); });
+        self = &e;
+        Scene scene;
+        const ParamId fader{ 0, Kind::Level, 0 };
+        scene.names[0] = "A";
+        scene.values[fader] = 0.9;
+        e.live[fader] = 0.1;
+        e.recall(scene, {}, { { 0, "A" } });
+        CHECK(jumps.size() == 1 && jumps[0]);
+        jumps.clear();
+        scene.fadeSeconds = 1;
+        e.live[fader] = 0.1;
+        e.recall(scene, {}, { { 0, "A" } });
+        e.tick(0.5);
+        e.tick(0.6);
+        CHECK((jumps == std::vector<bool>{ false, false }));
+    }
+
     return failures != 0;
 }

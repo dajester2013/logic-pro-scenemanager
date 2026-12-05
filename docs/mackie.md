@@ -11,8 +11,8 @@ knowledge, so check these in order.
 3. Switch the surface to Global View so that every channel type is shown.
 4. The channel count in the plugin should match your mixer, with correct names.
 5. Move a fader, pan, mute and solo, then store and recall a scene.
-6. Run **Scan channels**. Check the types, and that the surface returns to the full
-   view afterwards. The button numbers and the return step are the least certain part.
+6. Run **Scan channels**. Check the types, and that the surface shows every type
+   again afterwards. The button numbers and that last step are the least certain part.
 7. Save as Template and check the setup and scenes survive in a new project.
 
 ## Limits

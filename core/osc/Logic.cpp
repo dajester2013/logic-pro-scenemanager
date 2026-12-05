@@ -6,6 +6,7 @@ namespace {
 
 // How long Logic gets after a button. Guesses: nothing here has been timed against Logic.
 constexpr double kBetweenPresses = 0.05, kPageWait = 0.4, kPokeEvery = 1.5;
+constexpr double kHomeAfter = 1.0;      // quiet time before going back to the first bank
 
 Kind kindOf(LinkEvent::Type t) {
     return t == LinkEvent::Type::Level ? Kind::Level : t == LinkEvent::Type::Pan ? Kind::Pan
@@ -69,32 +70,15 @@ void Logic::set(const ParamId& p, double value) {
         return;
     }
     if (p.kind == Kind::SendOn) return;          // TouchOSC has no message for it
-    // While stale, strip numbers cannot be trusted.
-    if (stale || p.strip < 0 || p.strip >= kMaxBanks * kStrips) return;
-    const auto name = names.find(p.strip);
-    if (name == names.end()) return;
-    // A newer value keeps the name the write was first meant for.
-    const auto added = pending.insert({ p, { value, name->second } });
-    if (!added.second) added.first->second.value = value;
-}
-
-bool Logic::takeMoved() {
-    const bool was = moved;
-    moved = false;
-    return was;
+    if (p.strip < 0 || p.strip >= kMaxBanks * kStrips || !names.count(p.strip)) return;
+    quiet = 0;
+    pending[p] = value;
 }
 
 void Logic::refresh() { wantWalk = true; }
 
 bool Logic::busy() const { return connected && (wantWalk || walking || !pending.empty() || masterWanted >= 0
     || state != State::Idle); }
-
-int Logic::bankOf(int strip) const {
-    if (shows(bank, strip)) return bank;
-    for (int b = 0; b < count; ++b)
-        if (shows(b, strip)) return b;
-    return std::min(strip / kStrips, kMaxBanks - 1);
-}
 
 void Logic::moveTo(int wanted) {
     // Going down from a last bank that overlaps the one before, Logic's steps no longer
@@ -106,6 +90,55 @@ void Logic::moveTo(int wanted) {
     target = wanted;
     state = State::Moving;
     wait = 0;
+}
+
+// Writes are fired without waiting to see what Logic shows: down to the first bank, then
+// up one channel at a time, trusting that every press is taken.
+void Logic::apply() {
+    if (homeLeft > 0) {
+        device.showPage(1);
+        device.press("/1/bank-");
+        --homeLeft;
+        wait = kBetweenPresses;
+        return;
+    }
+    writeMaster();
+    for (auto it = pending.begin(); it != pending.end();) {
+        const ParamId p = it->first;
+        const int ch = p.strip - at;
+        if (ch < 0 || ch >= kStrips) { ++it; continue; }
+        const double v = it->second;
+        const auto known = values.find(p);
+        const bool flip = known == values.end() || (known->second >= 0.5) != (v >= 0.5);
+        if (p.kind == Kind::Level) device.setLevel(ch, v);
+        else if (p.kind == Kind::Pan) device.setPan(ch, v);
+        else if (p.kind == Kind::Send) device.setSend(ch, p.index, v);
+        else if (p.kind == Kind::Mute && flip) device.flip("mute", ch);
+        else if (p.kind == Kind::Solo && flip) device.flip("solo", ch);
+        values[p] = v;
+        it = pending.erase(it);
+    }
+    if (pending.empty()) {                // let a fade or late replies arrive first
+        state = State::Settle;
+        wait = kPageWait;
+        return;
+    }
+    if (pending.begin()->first.strip < at) {       // behind us: start over
+        homeLeft = count;
+        at = 0;
+        return;
+    }
+    device.showPage(1);
+    device.press("/1/track+");
+    ++at;
+    wait = kBetweenPresses;
+}
+
+void Logic::writeMaster() {
+    if (masterWanted < 0) return;
+    device.setMaster(masterWanted);
+    values[{ kMaster, Kind::Level, 0 }] = masterWanted;
+    masterWanted = -1;
 }
 
 void Logic::arrived(std::vector<Event>& out) {
@@ -152,10 +185,6 @@ void Logic::arrived(std::vector<Event>& out) {
     } else
         count = bank;
     walking = false;
-    if (stale) {
-        stale = false;
-        moved = true;
-    }
     // Forget channels that are no longer there.
     const int total = count > 0 ? starts[count - 1] + kStrips : 0;
     for (auto it = names.lower_bound(total); it != names.end() && it->first < kMaster; it = names.erase(it))
@@ -166,70 +195,65 @@ std::vector<Logic::Event> Logic::tick(double seconds) {
     std::vector<Event> out;
     if (!connected) {
         // A button press from the advertised address raises Logic's "wants to connect"
-        // alert. Bank down does nothing at the first bank.
+        // alert. A Logic that already knows us may say nothing until something changes,
+        // and bank down changes nothing at the first bank, so go up and down in turn.
         if ((poke += seconds) >= kPokeEvery) {
             poke = 0;
-            device.press("/1/bank-");
+            device.press((pokeUp = !pokeUp) ? "/1/bank+" : "/1/bank-");
         }
         return out;
     }
     if (startIn > 0 && (startIn -= seconds) <= 0) wantWalk = true;
     if (startIn > 0) return out;
+    if (state == State::Settle && !pending.empty()) wait = 0;
     if (state != State::Idle && (wait -= seconds) > 0) return out;
 
     switch (state) {
         case State::Idle:
-            if (masterWanted >= 0) {
-                device.setMaster(masterWanted);
-                values[{ kMaster, Kind::Level, 0 }] = masterWanted;
-                masterWanted = -1;
-            }
+            writeMaster();
             if (wantWalk) {
                 wantWalk = false;
                 walking = true;
-                if (!homed) {                    // bank down past the start from anywhere
-                    homed = true;
-                    bank = kMaxBanks;
-                }
+                // Down past the start from anywhere: Logic moves the bank by itself when
+                // the user picks a channel, so where we left it cannot be trusted.
+                homed = true;
+                bank = kMaxBanks;
+                away = true;
                 moveTo(0);
             } else if (!pending.empty()) {
-                bool here = false, changed = false;
-                for (auto it = pending.begin(); it != pending.end();) {
-                    const ParamId p = it->first;
-                    if (!shows(bank, p.strip)) {
-                        ++it;
-                        continue;
-                    }
-                    here = true;
-                    // Never write to a slot that now holds someone else.
-                    const auto shown = names.find(p.strip);
-                    if (shown == names.end() || shown->second != it->second.name) {
-                        changed = true;
-                        break;
-                    }
-                    const int ch = p.strip - starts[bank];
-                    const double v = it->second.value;
-                    if (p.kind == Kind::Level) device.setLevel(ch, v);
-                    else if (p.kind == Kind::Pan) device.setPan(ch, v);
-                    else if (p.kind == Kind::Send) device.setSend(ch, p.index, v);
-                    else if (p.kind == Kind::Mute) device.setMute(ch, v >= 0.5);
-                    else if (p.kind == Kind::Solo) device.setSolo(ch, v >= 0.5);
-                    values[p] = v;
-                    it = pending.erase(it);
-                }
-                if (changed) {                   // look again, then let the caller recall
-                    pending.clear();
-                    stale = wantWalk = true;
-                    homed = false;
-                } else if (!here)
-                    moveTo(bankOf(pending.begin()->first.strip));
-            } else
-                device.tick(seconds);            // alternate pages so changes are reported
+                // Start from the first bank, wherever the user left it. One press for
+                // every known bank is enough to get there.
+                homeLeft = count;
+                at = 0;
+                state = State::Applying;
+                wait = 0;
+            } else {
+                quiet += seconds;
+                if (away && quiet >= kHomeAfter) {
+                    away = false;                // once: the user may move it afterwards
+                    if (bank != 0) moveTo(0);
+                } else
+                    device.tick(seconds);        // alternate pages so changes are reported
+            }
+            break;
+        case State::Applying:
+            apply();
+            break;
+        case State::Settle:
+            if (pending.empty()) {       // done: back to the first bank, and read it
+                bank = count;
+                away = false;
+                moveTo(0);
+            } else {                               // a fade carrying on, or another recall
+                state = State::Applying;
+                wait = 0;
+            }
             break;
         case State::Moving:
             if (homing && bank == 0) homing = false;
             if (bank != (homing ? 0 : target)) {
                 const bool up = !homing && bank < target;
+                device.showPage(1);              // dropped while page 2 is showing
                 device.press(up ? "/1/bank+" : "/1/bank-");
                 bank += up ? 1 : -1;
                 wait = kBetweenPresses;

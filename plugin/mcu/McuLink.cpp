@@ -185,7 +185,7 @@ void McuLink::tick(double seconds) {
     std::vector<std::string> names;
     for (auto& unit : units)
         for (auto& n : unit.name) names.push_back(n);
-    if (scanner.tick(seconds, names, [this](int note) { units[0].surface.press(note); }))
+    if (scanner.tick(seconds, names, [this](int note, bool down) { units[0].surface.button(note, down); }))
         scanDone = true;
 }
 

@@ -50,6 +50,7 @@ private:
     void received(int strip, const snap::LinkEvent& e);
     void capture(int sceneId);                  // caller holds `lock`
     bool owner = false, replay = false;
+    snap::Names slots;                          // every named slot, mirrored ones included
     int pending = -1;                           // scene waiting for the sends to be read
     double last = 0;
 };

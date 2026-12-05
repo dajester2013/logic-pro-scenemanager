@@ -17,6 +17,10 @@ inline bool hasSends(const std::string& link) {
     return true;
    #endif
 }
+// Through Accessibility a send's index is its bus number less one.
+inline juce::String sendName(const std::string& link, int index) {
+    return (link == "ax" ? "Bus " : "") + juce::String(index + 1);
+}
 // One column per send found. Call with proc.lock held.
 std::vector<snap::Control> matrixColumns(const Processor& proc);
 

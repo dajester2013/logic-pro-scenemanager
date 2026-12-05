@@ -28,6 +28,14 @@ juce::String valueText(const snap::ParamId& p, double v) {
     return juce::String(juce::roundToInt(v * 100.0)) + "%";
 }
 
+// Channels a scene holds values for that the mixer does not show now.
+juce::StringArray hiddenFrom(const snap::Scene& s, const snap::Names& shown) {
+    juce::StringArray out;
+    for (auto& [id, name] : s.names)
+        if (snap::follow(id, s.names, shown) < 0) out.add(utf8(name));
+    return out;
+}
+
 } // namespace
 
 Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc(p) {
@@ -35,17 +43,12 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc(p) {
     look.setColour(juce::TableHeaderComponent::backgroundColourId, juce::Colour(0xff181f22));
     look.setColour(juce::TableHeaderComponent::textColourId, juce::Colours::white);
     look.setColour(juce::TableHeaderComponent::outlineColourId, juce::Colour(0xff4a565c));
-    for (auto* c : std::initializer_list<juce::Component*>{ &title, &status, &linkChoice, &lockButton,
+    for (auto* c : std::initializer_list<juce::Component*>{ &status, &linkChoice, &lockButton,
              &table, &addCue, &remove, &up, &down, &erase, &sceneGroup, &name, &notes, &fadeLabel, &fade,
              &recallLabel, &store, &update, &preview, &leftOut, &safeGroup, &safeSummary, &safes,
              &prev, &liveBox, &nextBox, &go })
         addAndMakeVisible(c);
 
-    title.setFont(juce::Font(juce::FontOptions(19.0f, juce::Font::bold)));
-    title.onTextChange = [this] {
-        const juce::ScopedLock sl(proc.lock);
-        proc.show.title = title.getText().toStdString();
-    };
     status.setJustificationType(juce::Justification::centredRight);
 
     // Only what makes sense in the DAW that loaded us; everything if it is not recognised.
@@ -72,6 +75,10 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc(p) {
     scan.onClick = [this] { proc.startScan(); };
    #if ! JUCE_MAC
     scan.setVisible(false);   // channel types can only be scanned on macOS
+   #else
+    // Accessibility is the only link here, and it sees channel types by itself.
+    linkChoice.setVisible(false);
+    scan.setVisible(false);
    #endif
    #if ! JUCE_MAC
     addAndMakeVisible(portsButton);
@@ -182,6 +189,8 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc(p) {
     liveBox.setJustificationType(juce::Justification::centred);
     nextBox.setJustificationType(juce::Justification::centred);
 
+    setResizable(true, true);
+    setResizeLimits(1110, 580, 3000, 2000);
     setSize(1280, 628);
     timerCallback();
     startTimerHz(10);
@@ -198,7 +207,6 @@ void Editor::resized() {
     auto area = getLocalBounds().reduced(12);
 
     auto top = area.removeFromTop(30);
-    title.setBounds(top.removeFromLeft(320));
     lockButton.setBounds(top.removeFromRight(96));
     top.removeFromRight(8);
     if (scan.isVisible()) {
@@ -224,7 +232,7 @@ void Editor::resized() {
     go.setBounds(transport);
     area.removeFromBottom(12);
 
-    auto left = area.removeFromLeft(760);
+    auto left = area.removeFromLeft(area.getWidth() - 496);   // the list takes the extra width
     auto buttons = left.removeFromBottom(38).reduced(0, 5);
     erase.setBounds(buttons.removeFromRight(110));
     for (auto* b : { &addCue, &remove, &up, &down }) {
@@ -367,7 +375,8 @@ void Editor::timerCallback() {
         }
         lockButton.setEnabled(!proc.storing());
         const bool busy = proc.link != nullptr && proc.link->sendsBusy();
-        const bool ready = !proc.engine.live.empty() && !scanning && !busy;
+        const bool ready = !proc.engine.live.empty() && !scanning && !busy
+                           && (proc.link == nullptr || proc.link->status().empty());
         const bool have = selected() != nullptr;
 
         juce::String text = "Connected, " + juce::String((int) show.strips.size()) + " channels";
@@ -377,16 +386,20 @@ void Editor::timerCallback() {
         if (busy) text = proc.storing() ? "Storing: reading the mixer..." : "Sending to the mixer...";
         else if (proc.link != nullptr && proc.link->sendsNotFound())
             text << ", no sends found";
+        // Say so when the next scene has channels the mixer is not showing.
+        if (const int next = show.nextCue(); next >= 0 && next < (int) show.cues.size())
+            if (const auto* s = show.find(show.cues[(size_t) next]))
+                if (const int n = (int) hiddenFrom(*s, show.strips).size(); n > 0)
+                    text << " (next scene: " << n << " not found)";
+        if (proc.link != nullptr && !proc.link->status().empty()) text = utf8(proc.link->status());
         status.setText(text, juce::dontSendNotification);
 
-        if (!title.hasKeyboardFocus(true)) title.setText(utf8(show.title), false);
         lockButton.setToggleState(locked, juce::dontSendNotification);
         int item = 1;
         for (int n = 0; n < (int) oscPlugins().size(); ++n)
             if (oscPlugins()[(size_t) n].id == show.link) item = n + 2;
         linkChoice.setSelectedId(item, juce::dontSendNotification);
 
-        title.setReadOnly(locked);
         name.setReadOnly(locked || !have);
         notes.setReadOnly(locked || !have);
         linkChoice.setEnabled(!locked);
@@ -481,12 +494,16 @@ void Editor::showPreview() {
                  << "   ";
             for (auto& k : recallKinds)
                 if (k.kind == c.id.kind) text << k.label;
-            if (c.id.kind == snap::Kind::Send) text << " " << (c.id.index + 1);
-            if (c.id.kind == snap::Kind::SendOn) text << "Send " << (c.id.index + 1) << " on/off";
+            if (c.id.kind == snap::Kind::Send) text << " " << sendName(proc.show.link, c.id.index);
+            if (c.id.kind == snap::Kind::SendOn)
+                text << "Send " << sendName(proc.show.link, c.id.index) << " on/off";
             text << "   " << (c.known ? valueText(c.id, c.from) : juce::String("?"))
                  << " -> " << valueText(c.id, c.to) << "\n";
         }
         if (list.empty()) text = "Nothing would change.";
+        if (const auto hidden = hiddenFrom(*s, proc.show.strips); !hidden.isEmpty())
+            text = "Not found in the mixer, so left alone (renamed or removed?):\n  "
+                 + hidden.joinIntoString(", ") + "\n\n" + text;
     }
     auto view = std::make_unique<juce::TextEditor>();
     view->setMultiLine(true);

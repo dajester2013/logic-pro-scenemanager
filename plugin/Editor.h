@@ -33,7 +33,7 @@ private:
 
     Processor& proc;
     juce::LookAndFeel_V4 look;
-    juce::TextEditor title, name, notes;
+    juce::TextEditor name, notes;
     juce::Label status, fadeLabel{ {}, "Fade" }, recallLabel{ {}, "Recall" }, safeSummary;
     juce::ComboBox linkChoice;
     juce::TextButton scan{"Scan channels"}, lockButton{"Show Lock"},

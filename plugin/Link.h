@@ -14,10 +14,21 @@ public:
     virtual ~Link() = default;
     virtual bool open() = 0;
     virtual void send(const snap::ParamId& p, double value) = 0;
+    // The same for a recall with no fade time, for links that have a quicker way then.
+    virtual void sendJump(const snap::ParamId& p, double value) { send(p, value); }
     virtual void tick(double seconds) = 0;
     virtual void resync() = 0;                     // replay everything known
     // True once if channels had moved under a recall, which then has to be repeated.
     virtual bool takeMoved() { return false; }
+
+    // Why the mixer cannot be reached just now; empty if it can.
+    virtual std::string status() const { return {}; }
+    // True once whenever the channel types change, for links that can simply see them.
+    virtual bool takeTypes(std::map<std::string, std::string>&) { return false; }
+
+    // For links whose strip ids are given to channels by name (see Show::known).
+    virtual void setKnown(const snap::Names&) {}
+    virtual bool takeKnown(snap::Names&) { return false; }
 
     // Channel type scan; only some links offer it.
     // Links that must go and look before a Store: sends, or channels out of view.

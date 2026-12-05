@@ -23,14 +23,13 @@ public:
     void refresh() override;                     // walk the whole mixer again
     bool busy() const override;                  // false until Logic has answered
     std::vector<Event> snapshot() const override;
-    bool takeMoved() override;
 
 private:
-    enum class State { Idle, Moving, Page1, Page2 };
+    enum class State { Idle, Moving, Page1, Page2, Applying, Settle };
     void readMaster(std::vector<Event>& out);
+    void apply();
+    void writeMaster();
     void moveTo(int bank);
-    int bankOf(int strip) const;                 // the current bank if it shows the strip
-    bool shows(int bank, int strip) const { return strip >= starts[bank] && strip < starts[bank] + kStrips; }
     void arrived(std::vector<Event>& out);
     void remember(int strip, const LinkEvent& e);
 
@@ -42,9 +41,12 @@ private:
     int starts[kMaxBanks];                       // first strip shown by each bank
     int bank = 0, target = 0, count = 0;         // count: banks known to exist
     double wait = 0, startIn = 1.0, poke = 0;
-    struct Write { double value; std::string name; };    // name: who it is meant for
-    std::map<ParamId, Write> pending;
-    bool stale = false, moved = false;           // stale: walking again after a mismatch
+    bool away = false;                           // we have moved the bank or written since
+    double quiet = 0;                            // time since there was anything to send
+    int at = 0;                                  // while applying: first strip showing
+    int homeLeft = 0;                            // presses still to make on the way there
+    bool pokeUp = false;                         // which way the last poke went
+    std::map<ParamId, double> pending;
     double masterWanted = -1;                    // level still to be sent; -1: none
     std::map<int, std::string> names;
     std::map<ParamId, double> values;

@@ -40,6 +40,7 @@ std::string save(const Show& show) {
     o.imbue(std::locale::classic());
     o << std::setprecision(17) << "SNAP 1\n";
     for (auto& [id, name] : show.strips) o << "strip " << id << ' ' << std::quoted(name) << '\n';
+    for (auto& [id, name] : show.known) o << "known " << id << ' ' << std::quoted(name) << '\n';
     writeFilter(o, "safe", show.safes);
     for (auto& s : show.scenes) {
         o << "scene " << s.id << ' ' << s.fadeSeconds << ' '
@@ -53,7 +54,6 @@ std::string save(const Show& show) {
         o << "type " << std::quoted(name) << ' ' << std::quoted(type) << '\n';
     for (int c : show.cues) o << "cue " << c << '\n';
     o << "link " << show.link << '\n';
-    o << "title " << std::quoted(show.title) << '\n';
     o << "locked " << (show.locked ? 1 : 0) << '\n';
     for (auto& [key, name] : show.ports)
         o << "port " << std::quoted(key) << ' ' << std::quoted(name) << '\n';
@@ -74,6 +74,10 @@ bool load(const std::string& text, Show& out) {
             int id; std::string name;
             if (!(i >> id >> std::quoted(name))) return false;
             show.strips[id] = name;
+        } else if (tag == "known") {
+            int id; std::string name;
+            if (!(i >> id >> std::quoted(name))) return false;
+            show.known[id] = name;
         } else if (tag == "safe") {
             if (!readFilter(i, show.safes)) return false;
         } else if (tag == "scene") {
@@ -98,13 +102,14 @@ bool load(const std::string& text, Show& out) {
             if (!(i >> std::quoted(name) >> std::quoted(type))) return false;
             show.types[name] = type;
         } else if (tag == "link") {
-            if (!(i >> show.link) || (show.link != "mcu" && show.link != "osc" && show.link != "ardour")) return false;
+            if (!(i >> show.link) || (show.link != "mcu" && show.link != "osc" && show.link != "ardour" && show.link != "ax")) return false;
         } else if (tag == "cue") {
             int c;
             if (!(i >> c)) return false;
             show.cues.push_back(c);
         } else if (tag == "title") {
-            if (!(i >> std::quoted(show.title))) return false;
+            std::string dropped;          // older saves had a show title
+            if (!(i >> std::quoted(dropped))) return false;
         } else if (tag == "locked") {
             if (!(i >> show.locked)) return false;
         } else if (tag == "port") {

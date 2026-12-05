@@ -30,7 +30,6 @@ void fill(Processor& proc) {
     show.scenes[3].notes = "Watch BV 2. Keys come down under the vocal.";
     show.scenes[3].exclude.kinds = { Kind::Mute, Kind::Solo };
     show.scenes[3].values[{ 6, Kind::Level, 0 }] = 0.4;
-    show.title = "Sunday Service";
     show.position = 2;
     show.safes.params = { { 11, Kind::Level, 0 }, { 11, Kind::Mute, 0 }, { 14, Kind::Level, 0 },
                           { 15, Kind::Level, 0 } };

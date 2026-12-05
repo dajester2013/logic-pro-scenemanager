@@ -8,14 +8,11 @@ namespace {
 
 constexpr int kSoloNote = 0x08, kMuteNote = 0x10, kTouchNote = 0x68;
 constexpr double kTouchHold = 0.2, kNameSettle = 0.3, kScanWait = 1.0;
-constexpr int kGlobalView = 0x33;
 
 struct Step { int note; const char* type; };
 const Step kSteps[] = {
     { 0x3E, "MIDI" }, { 0x3F, "Input" }, { 0x40, "Audio" }, { 0x41, "Instrument" },
     { 0x42, "Aux" }, { 0x43, "Bus" }, { 0x44, "Output" },
-    // Leave Global View and re-enter it, expecting to land on the unfiltered view.
-    { kGlobalView, nullptr }, { kGlobalView, nullptr },
 };
 constexpr int kNumSteps = (int) (sizeof(kSteps) / sizeof(kSteps[0]));
 
@@ -74,7 +71,9 @@ std::vector<Event> Surface::receive(const std::uint8_t* d, std::size_t size) {
             readPan(ch, events);                       // bottom row
             auto& c = channels[ch];
             const auto text = trimmed(display.substr((std::size_t) ch * 7, 7));
-            if (text == c.name) c.nameChanging = false;
+            // Logic puts "Volume" where the name was while a fader is being moved. Taking
+            // that for a rename would drop the channel out of its crossfade.
+            if (text == c.name || text == "Volume") c.nameChanging = false;
             else if (!c.nameChanging || text != c.pending) {
                 c.pending = text;
                 c.pendingFor = 0;
@@ -164,8 +163,12 @@ void Surface::readPan(int ch, std::vector<Event>& events) {
 }
 
 void Surface::press(int note) {
-    emit(0x90, (std::uint8_t) note, 127);
-    emit(0x90, (std::uint8_t) note, 0);
+    button(note, true);
+    button(note, false);
+}
+
+void Surface::button(int note, bool down) {
+    emit(0x90, (std::uint8_t) note, down ? 127 : 0);
 }
 
 void Surface::emit(std::uint8_t a, std::uint8_t b, std::uint8_t c) {
@@ -197,22 +200,31 @@ void Scanner::start() {
 }
 
 bool Scanner::tick(double seconds, const std::vector<std::string>& names,
-                   const std::function<void(int)>& press) {
+                   const std::function<void(int, bool)>& button) {
     if (step < 0) return false;
+    auto press = [&](int note) { button(note, true); button(note, false); };
     if (waited < 0) {
-        press(kSteps[step].note);
+        if (step < kNumSteps) press(kSteps[step].note);
+        else {
+            // Logic keeps the last filter, so show every type again: holding one type
+            // button and pressing others adds them to the view.
+            button(kSteps[0].note, true);
+            for (int i = 1; i < kNumSteps; ++i) press(kSteps[i].note);
+            button(kSteps[0].note, false);
+        }
         waited = 0;
         return false;
     }
     if ((waited += seconds) < kScanWait) return false;
-    if (const char* type = kSteps[step].type)
+    if (step < kNumSteps)
         for (auto& n : names) {
             if (n.empty()) continue;
+            const char* type = kSteps[step].type;
             auto [it, added] = types.emplace(n, type);
             if (!added && it->second != type) it->second = "Mixed";    // duplicate names
         }
     waited = -1;
-    if (++step < kNumSteps) return false;
+    if (++step <= kNumSteps) return false;
     step = -1;
     return true;
 }

@@ -1,7 +1,11 @@
 #include "Processor.h"
 #include "Editor.h"
-#include "mcu/McuLink.h"
-#include "osc/OscLink.h"
+#if JUCE_MAC
+ #include "ax/AxLink.h"
+#else
+ #include "mcu/McuLink.h"
+ #include "osc/OscLink.h"
+#endif
 
 namespace {
 std::atomic<bool> linkTaken { false };   // one connected instance per host process
@@ -10,7 +14,11 @@ std::atomic<bool> linkTaken { false };   // one connected instance per host proc
 Processor::Processor()
     : AudioProcessor(BusesProperties().withInput("In", juce::AudioChannelSet::stereo())
                                       .withOutput("Out", juce::AudioChannelSet::stereo())),
-      engine([this](const snap::ParamId& p, double v) { if (link != nullptr) link->send(p, v); })
+      engine([this](const snap::ParamId& p, double v) {
+          if (link == nullptr) return;
+          if (engine.immediate()) link->sendJump(p, v);
+          else link->send(p, v);
+      })
 {
     control.onCommand = [this](ControlPort::Command command, int value) {
         const juce::ScopedLock sl(lock);
@@ -19,6 +27,9 @@ Processor::Processor()
         else if (command == ControlPort::Command::Previous) engine.previous(show);
         else engine.fire(show, value - 1);
     };
+   #if JUCE_MAC
+    show.link = "ax";
+   #endif
     // A new instance in Ardour starts on Ardour's own OSC; a saved project says otherwise.
     if (juce::PluginHostType().isArdour()) show.link = "ardour";
     owner = !linkTaken.exchange(true);
@@ -43,22 +54,39 @@ void Processor::reopenPorts() {
     selectLink(kind);
 }
 
-void Processor::selectLink(const std::string& kind) {
+void Processor::selectLink(const std::string& wantedKind) {
+   #if JUCE_MAC
+    // On macOS the mixer is reached through Accessibility only; Mackie and OSC are off.
+    juce::ignoreUnused(wantedKind);
+    const std::string kind = "ax";
+   #else
+    const std::string kind = wantedKind;
+   #endif
     stopTimer();
     std::unique_ptr<Link> old;
     {
         const juce::ScopedLock sl(lock);
         engine.stop();
         engine.live.clear();
+        // What the plugin believes may be a moment old: a recall checks every value.
+        engine.resendAll = kind == "osc" || kind == "ax";
         pending = -1;
         old = std::move(link);
         show.link = kind;
         show.strips.clear();
+        slots.clear();
         connected = false;
     }
     old.reset();        // without the lock: it waits for its callbacks to finish
 
     if (owner) {
+       #if JUCE_MAC
+        std::unique_ptr<Link> next = std::make_unique<AxLink>();
+        {
+            const juce::ScopedLock sl(lock);
+            next->setKnown(show.known);
+        }
+       #else
         std::unique_ptr<Link> next;
         for (auto& info : oscPlugins())
             if (info.id == kind) next = std::make_unique<OscLink>(info.create());
@@ -70,6 +98,7 @@ void Processor::selectLink(const std::string& kind) {
             }
             next = std::make_unique<McuLink>(ports);
         }
+       #endif
         next->onEvent = [this](int strip, const snap::LinkEvent& e) { received(strip, e); };
         const bool ok = next->open();
         const juce::ScopedLock sl(lock);
@@ -85,11 +114,23 @@ void Processor::received(int strip, const snap::LinkEvent& e) {
     if (scanning()) return;     // the surface is showing a filtered view
     using Type = snap::LinkEvent::Type;
     if (e.type == Type::Name) {
-        auto it = show.strips.find(strip);
-        if (it != show.strips.end() && it->second == e.name) return;
-        engine.forget(strip);
-        if (e.name.empty()) show.strips.erase(strip);
-        else show.strips[strip] = e.name;
+        auto it = slots.find(strip);
+        // A blank slot that was already blank is no news. Treating it as news replays
+        // everything, which reports the blank again, without end.
+        if (it == slots.end() ? e.name.empty() : it->second == e.name) return;
+        if (e.name.empty()) slots.erase(strip);
+        else slots[strip] = e.name;
+       #if JUCE_MAC
+        const auto next = slots;
+       #else
+        const auto next = show.link == "mcu" ? snap::withoutMirrors(slots, snap::mcu::kChannels) : slots;
+       #endif
+        // Forget every channel whose name changed, appeared or went.
+        for (auto& [id, name] : show.strips)
+            if (auto now = next.find(id); now == next.end() || now->second != name) engine.forget(id);
+        for (auto& entry : next)
+            if (!show.strips.count(entry.first)) engine.forget(entry.first);
+        show.strips = next;
         // Values may have arrived before the name did.
         replay = true;
         return;
@@ -115,6 +156,7 @@ void Processor::store(int sceneId) {
     const juce::ScopedLock sl(lock);
     // With no mixer data this would wipe the scene.
     if (engine.live.empty() || storing() || (link != nullptr && link->sendsBusy())) return;
+    if (link != nullptr && !link->status().empty()) return;      // what we have is old
     engine.stop();
     if (link == nullptr || !link->canReadSends()) {
         capture(sceneId);
@@ -163,9 +205,16 @@ void Processor::setStateInformation(const void* data, int size) {
         const auto kind = show.link;
         const auto wanted = loaded.link;
         portsChanged = show.ports != loaded.ports;
+       #if JUCE_MAC
+        loaded.link = "ax";           // projects saved with Mackie or OSC move over
+       #endif
         show = loaded;
         show.strips = current;      // what the mixer shows now, not what was saved
         show.link = kind;
+        if (link != nullptr) link->setKnown(show.known);
+       #if JUCE_MAC
+        if (kind == "ax") return;
+       #endif
         if (wanted == kind && !portsChanged) return;
         show.link = wanted;
     }
@@ -182,8 +231,12 @@ void Processor::hiResTimerCallback() {
     const juce::ScopedLock sl(lock);
     engine.tick(seconds);
     if (link == nullptr) return;
+    snap::Names ids;
+    if (link->takeKnown(ids)) show.known = ids;
+    std::map<std::string, std::string> seen;
+    if (link->takeTypes(seen)) show.types = seen;
     if (pending >= 0 && !link->sendsBusy()) {   // the readings arrived in link->tick
-        capture(pending);
+        if (link->status().empty()) capture(pending);
         pending = -1;
     }
     if (link->takeMoved()) {            // fire the current cue again, by the new positions
@@ -199,6 +252,7 @@ void Processor::hiResTimerCallback() {
     if (link->takeScan(types)) {
         show.types = types;
         show.strips.clear();
+        slots.clear();
         engine.live.clear();
         replay = true;
     }

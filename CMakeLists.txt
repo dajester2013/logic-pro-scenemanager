@@ -33,7 +33,10 @@ if(APPLE OR SNAP_COMPILE_CHECK)
         AU_MAIN_TYPE kAudioUnitType_Effect
         COPY_PLUGIN_AFTER_BUILD ${APPLE})
     target_sources(Snapshots PRIVATE plugin/Processor.cpp plugin/Editor.cpp plugin/SafeMatrix.cpp plugin/ControlPort.cpp plugin/Ports.cpp plugin/PortsWindow.cpp
-        plugin/mcu/McuLink.cpp plugin/osc/OscLink.cpp plugin/osc/OscPlugins.cpp plugin/osc/LogicPlugin.cpp plugin/osc/ArdourPlugin.cpp)
+        plugin/mcu/McuLink.cpp plugin/osc/OscLink.cpp plugin/osc/OscPlugins.cpp plugin/osc/ArdourPlugin.cpp)
+    if(APPLE)
+        target_sources(Snapshots PRIVATE plugin/ax/AxLink.cpp)
+    endif()
     target_compile_definitions(Snapshots PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries(Snapshots
         PRIVATE snap_core juce::juce_audio_utils
@@ -42,7 +45,10 @@ if(APPLE OR SNAP_COMPILE_CHECK)
     # The real editor on made-up data, to look at it without Logic.
     juce_add_gui_app(SnapshotsPreview PRODUCT_NAME "Snapshots Preview")
     target_sources(SnapshotsPreview PRIVATE preview/Preview.cpp plugin/Processor.cpp plugin/Editor.cpp
-        plugin/SafeMatrix.cpp plugin/ControlPort.cpp plugin/Ports.cpp plugin/PortsWindow.cpp plugin/mcu/McuLink.cpp plugin/osc/OscLink.cpp plugin/osc/OscPlugins.cpp plugin/osc/LogicPlugin.cpp plugin/osc/ArdourPlugin.cpp)
+        plugin/SafeMatrix.cpp plugin/ControlPort.cpp plugin/Ports.cpp plugin/PortsWindow.cpp plugin/mcu/McuLink.cpp plugin/osc/OscLink.cpp plugin/osc/OscPlugins.cpp plugin/osc/ArdourPlugin.cpp)
+    if(APPLE)
+        target_sources(SnapshotsPreview PRIVATE plugin/ax/AxLink.cpp)
+    endif()
     target_compile_definitions(SnapshotsPreview PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries(SnapshotsPreview
         PRIVATE snap_core juce::juce_audio_utils juce::juce_recommended_config_flags)

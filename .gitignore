@@ -39,3 +39,4 @@ __pycache__/
 
 # Local settings
 .claude/settings.local.json
+_deps

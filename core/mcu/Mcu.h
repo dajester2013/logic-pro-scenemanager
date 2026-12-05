@@ -36,6 +36,7 @@ public:
     // False while the V-Pots are assigned to something other than pan.
     void setPanMode(bool on);
     void press(int note);
+    void button(int note, bool down);
 
 private:
     struct Channel {
@@ -74,10 +75,10 @@ class Scanner {
 public:
     void start();
     bool active() const { return step >= 0; }
-    // `names` is what the units show now. `press` pushes a button on the main unit.
+    // `names` is what the units show now. `button` holds or releases one on the main unit.
     // Returns true on the call that finishes the scan.
     bool tick(double seconds, const std::vector<std::string>& names,
-              const std::function<void(int)>& press);
+              const std::function<void(int, bool)>& button);
 
     std::map<std::string, std::string> types;  // channel name -> type
 

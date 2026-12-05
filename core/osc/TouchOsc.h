@@ -30,6 +30,7 @@ public:
     void setMute(int channel, bool on);
     void setSolo(int channel, bool on);
     void press(const std::string& address);
+    void flip(const char* what, int channel);    // press mute or solo regardless of state
     void showPage(int page);
     // The master fader is outside the bank. False until Logic has reported it.
     // Mixer position (from 0) of the first channel in the bank, as Logic reports it on
