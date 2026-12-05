@@ -1,10 +1,13 @@
 # Mackie Control link
 
+**Not used on macOS**, where only [Accessibility](accessibility.md) is. This is the link for
+other platforms.
+
 The plugin emulates one Mackie Control and seven extenders (64 channels).
 **None of this has been tried against Logic.** The protocol was written from general
 knowledge, so check these in order.
 
-1. Insert the plugin. Eight ports, `Snapshots 1` to `Snapshots 8`, should appear.
+1. Insert the plugin. On Windows, set up the ports first (see [windows.md](windows.md)).
 2. In Logic's Control Surfaces Setup, see whether they are detected. If not, add one
    Mackie Control on `Snapshots 1` and seven Mackie Control Extenders on 2 to 8,
    ordered left to right. The plugin does not answer Logic's device detection.
@@ -25,4 +28,4 @@ knowledge, so check these in order.
   otherwise scenes skip it and safes stay at the old position. Renaming a channel
   breaks the link.
 - A channel with a blank name is treated as absent.
-- Only 64 channels. `kUnits` in `core/Mcu.h` changes that.
+- Only 64 channels. `kUnits` in `core/mcu/Mcu.h` changes that.

@@ -15,8 +15,6 @@ public:
     Values live;   // last known mixer state
     // Set where the mixer is not all in view, so what is believed may be out of date.
     bool resendAll = false;
-    // Optional, for tracing why a fade did not finish.
-    std::function<void(const std::string&)> log;
 
     // Channels are followed by name to their current position (see follow()); one that
     // cannot be identified is left alone. Safes and recall scope follow too.
@@ -43,7 +41,6 @@ public:
 private:
     struct Fade { double from, to; };
     void set(const ParamId& id, double value);
-    void note(const std::string& line) const { if (log) log(line); }
 
     Send send;
     std::map<ParamId, Fade> fades;

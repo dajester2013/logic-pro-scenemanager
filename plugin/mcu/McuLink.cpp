@@ -8,25 +8,6 @@ namespace {
 constexpr int kMasterStrip = snap::mcu::kUnits * snap::mcu::kChannels;
 }
 
-#if ! JUCE_MAC
-namespace {
-// Temporary, for bringing up Windows hosts: what arrives, in %TEMP%\snapshots-midi.log.
-// Meters are left out, and it stops after 3000 lines.
-std::atomic<int> logged { 0 };
-juce::File logFile() {
-    return juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("snapshots-midi.log");
-}
-void logMidi(const juce::String& line) {
-    if (logged++ < 20000)
-        logFile().appendText(juce::String(juce::Time::getMillisecondCounter()) + " " + line + "\n");
-}
-void restartLog() {
-    logFile().deleteFile();
-    logged = 0;
-}
-} // namespace
-#endif
-
 McuLink::McuLink(const snap::Show& ports) {
     chosen.ports = ports.ports;
     for (auto& unit : units)
@@ -62,7 +43,6 @@ bool McuLink::open() {
         units[i].out = std::move(out);
         units[i].in = std::move(in);
         ok = true;
-        logMidi("opened unit " + juce::String((int) i + 1));
     }
    #endif
     if (!ok) { close(); return false; }
@@ -107,9 +87,6 @@ void McuLink::write(const snap::ParamId& p, double value) {
 }
 
 void McuLink::emitTo(int unit, const snap::mcu::Bytes& b) {
-   #if ! JUCE_MAC
-    logMidi("out " + juce::String(unit + 1) + ": " + juce::String::toHexString(b.data(), (int) b.size()));
-   #endif
     if (unit >= 0 && unit < snap::mcu::kUnits && units[(size_t) unit].out != nullptr)
         units[(size_t) unit].out->sendMessageNow(juce::MidiMessage(b.data(), (int) b.size()));
 }
@@ -121,10 +98,6 @@ void McuLink::readSends(const std::vector<int>& strips) {
     for (int s : strips)
         if (s >= 0 && s < kMasterStrip) channels.push_back(s);
     waiting.clear();
-   #if ! JUCE_MAC
-    restartLog();
-    logMidi("read sends on " + juce::String((int) channels.size()) + " channels");
-   #endif
     session.read(channels);
 }
 
@@ -145,9 +118,6 @@ void McuLink::tick(double seconds) {
         if (session.active()) {
             readings = session.tick(seconds);
             if (!session.active()) {
-               #if ! JUCE_MAC
-                logMidi("send session done, skipped " + juce::String(session.skipped()));
-               #endif
                 for (auto& entry : held) write(entry.first, entry.second);
                 held.clear();
             }
@@ -244,11 +214,6 @@ void McuLink::deliver(int unit, const std::vector<LinkEvent>& events) {
 void McuLink::handleIncomingMidiMessage(juce::MidiInput* source, const juce::MidiMessage& m) {
     for (int i = 0; i < snap::mcu::kUnits; ++i) {
         if (units[(size_t) i].in.get() != source) continue;
-       #if ! JUCE_MAC
-        if ((m.getRawData()[0] & 0xF0) != 0xD0)
-            logMidi(juce::String(i + 1) + ": "
-                    + juce::String::toHexString(m.getRawData(), m.getRawDataSize()));
-       #endif
        #if ! JUCE_MAC   // Logic already shows its outputs as channels
         if (i == 0) {
             double level = -1;

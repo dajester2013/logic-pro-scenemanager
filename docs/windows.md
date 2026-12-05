@@ -1,6 +1,7 @@
 # Windows (VST3, for trying with Ardour)
 
-**Untested with Ardour or any other DAW.** Mackie Control only; the OSC link is for Logic on macOS.
+**Untested with Ardour or any other DAW.** Mackie Control is described here; Ardour OSC is in [osc.md](osc.md).
+Not compiled since the Accessibility link was added.
 
 ## Build
 

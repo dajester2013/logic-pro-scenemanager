@@ -1,5 +1,7 @@
 # OSC links
 
+**Not used on macOS.** Only Ardour is supported.
+
 **Not tried against a running DAW.**
 
 ## Ardour OSC
@@ -16,7 +18,7 @@ and recalled; safing a send covers it. Only one OSC client per computer can be t
 
 ## Logic
 
-Removed: OSC never worked reliably with Logic. See `accessibility.md`.
+Removed: OSC never worked reliably with Logic. See [accessibility.md](accessibility.md).
 
 ## Adding another DAW
 

@@ -1,13 +1,11 @@
 #include "../core/ax/Step.h"
 #include "../core/osc/Ardour.h"
-#include "../core/osc/Logic.h"
 #include "../core/mcu/SendSession.h"
 #include <cmath>
 #include <cstdio>
 #include "../core/Engine.h"
 #include "../core/mcu/Mcu.h"
 #include "../core/osc/Osc.h"
-#include "../core/osc/TouchOsc.h"
 #include "../core/Serialize.h"
 
 using namespace snap;
@@ -147,35 +145,6 @@ int main() {
     auto messages = osc::decode(packet.data(), packet.size());
     CHECK(messages.size() == 1 && messages[0].address == "/1/volume3" && messages[0].number == 0.5f);
     CHECK(osc::decode(packet.data(), 5).empty());          // truncated
-
-    std::vector<osc::Message> out;
-    osc::Device device([&](const osc::Bytes& b) {
-        for (auto& m : osc::decode(b.data(), b.size())) out.push_back(m);
-    });
-    auto got = device.receive(packet.data(), packet.size());
-    CHECK(got.size() == 1 && got[0].type == LinkEvent::Type::Level && got[0].channel == 2);
-    const auto send2 = osc::encode("/2/send28", 0.25f);    // send 2, strip 8
-    got = device.receive(send2.data(), send2.size());
-    CHECK(got.size() == 1 && got[0].type == LinkEvent::Type::Send && got[0].index == 1 && got[0].channel == 7);
-
-    osc::Bytes nameMessage{'/','1','/','t','r','a','c','k','n','a','m','e','1',0,0,0, ',','s',0,0, 'V','o','x',0};
-    osc::Bytes bundle{'#','b','u','n','d','l','e',0, 0,0,0,0,0,0,0,1, 0,0,0,(std::uint8_t) nameMessage.size()};
-    bundle.insert(bundle.end(), nameMessage.begin(), nameMessage.end());
-    got = device.receive(bundle.data(), bundle.size());
-    CHECK(got.size() == 1 && got[0].name == "Vox" && got[0].channel == 0);
-
-    device.setPan(0, 0.75);
-    CHECK(out.size() == 2 && out[0].address == "/2" && out[1].address == "/2/pan1");
-    out.clear();
-    device.setLevel(0, 1.0);
-    CHECK(out.size() == 2 && out[0].address == "/1" && out[1].address == "/1/volume1");
-    out.clear();
-    device.setMute(0, true);
-    CHECK(out.size() == 1 && out[0].address == "/1/mute/1/1" && out[0].number == 1.0f);
-    device.setMute(0, true);
-    CHECK(out.size() == 1);                                // already muted
-    device.tick(1.1);
-    CHECK(out.size() == 2 && out[1].address == "/2");      // idle page alternation
 
     CHECK(Show{}.sendCount({}) == 0 && Show{}.sendCount({{{1, Kind::Send, 6}, 0.5}}) == 7);
     {   // A send added after a scene was stored is turned off when the scene is recalled.
@@ -392,233 +361,6 @@ int main() {
         CHECK(withoutMirrors(more, 8) == more);
     }
 
-    // Logic walker: a pretend Logic with 20 channels, seen 8 at a time.
-    {
-        int bank = 0, shift = 0;
-        std::vector<osc::Bytes> replies;
-        std::vector<std::pair<int, float>> faders;        // absolute channel, value
-        float masterSent = -1;
-        std::vector<std::string> mixer;                    // channel names, in order
-        for (int n = 0; n < 20; ++n) mixer.push_back("T" + std::to_string(n));
-        bool reordered = false;
-        auto text = [](const std::string& address, const std::string& value) {
-            auto put = [](osc::Bytes& b, const std::string& t) {
-                b.insert(b.end(), t.begin(), t.end());
-                b.insert(b.end(), 4 - t.size() % 4, 0);
-            };
-            osc::Bytes b;
-            put(b, address);
-            put(b, ",s");
-            put(b, value);
-            return b;
-        };
-        auto show = [&] {
-            for (int ch = 0; ch < 8; ++ch) {
-                const int at = bank * 8 + ch;
-                replies.push_back(text("/1/trackname" + std::to_string(ch + 1),
-                                       at < 20 ? mixer[(std::size_t) at] : "-"));
-            }
-        };
-        osc::Logic walker([&](const osc::Bytes& b) {
-            for (auto& m : osc::decode(b.data(), b.size())) {
-                if (m.address == "/1/bank+" && bank < 2) { ++bank; shift = 0; show(); }
-                else if (m.address == "/1/bank-" && bank > 0) { --bank; shift = 0; show(); }
-                else if (m.address == "/1/bank-") shift = 0;
-                else if (m.address == "/1/track+") ++shift;
-                else if (m.address == "/1/mastervolume") masterSent = m.number;
-                else if (m.address.compare(0, 9, "/1/volume") == 0)
-                    faders.push_back({ bank * 8 + shift + m.address.back() - '1', m.number });
-            }
-        });
-        std::set<int> seen;
-        auto run = [&](int steps) {
-            for (int n = 0; n < steps; ++n) {
-                for (auto& r : replies)
-                    for (auto& e : walker.receive(r.data(), r.size())) seen.insert(e.first);
-                replies.clear();
-                for (auto& e : walker.tick(0.5))
-                    if (e.second.type == LinkEvent::Type::Name && !e.second.name.empty()) {
-                        seen.insert(e.first);
-                        CHECK(reordered || e.second.name == "T" + std::to_string(e.first));
-                    }
-            }
-        };
-        show();
-        run(40);
-        CHECK(seen.size() == 20 && !walker.busy());
-        walker.set({ 17, Kind::Level, 0 }, 0.5);
-        run(40);
-        CHECK(faders.size() == 1 && faders[0].first == 17 && !walker.busy());
-
-        // The master is reported and set outside the bank, and survives a new walk.
-        replies.push_back(osc::encode("/1/mastervolume", 0.7f));
-        run(1);
-        CHECK(seen.count(osc::Logic::kMaster));
-        walker.set({ osc::Logic::kMaster, Kind::Level, 0 }, 0.25);
-        CHECK(walker.busy());
-        walker.refresh();
-        run(40);
-        bool kept = false;
-        for (auto& e : walker.snapshot())
-            kept = kept || (e.first == osc::Logic::kMaster && e.second.type == LinkEvent::Type::Level
-                            && e.second.value == 0.25);
-        CHECK(kept && !walker.busy() && masterSent == 0.25f);
-
-    }
-
-    // A Logic whose last bank shows the final 8 channels, and says where each bank starts.
-    {
-        int first = 0;                                     // 20 channels: banks at 0, 8, 12
-        std::vector<osc::Bytes> replies;
-        std::vector<int> faders;
-        auto text = [](const std::string& address, const std::string& value) {
-            osc::Bytes b;
-            for (const std::string& t : { address, std::string(",s"), value }) {
-                b.insert(b.end(), t.begin(), t.end());
-                b.insert(b.end(), 4 - t.size() % 4, 0);
-            }
-            return b;
-        };
-        auto show = [&] {
-            replies.push_back(text("/1/track#1", std::to_string(first + 1)));
-            for (int ch = 0; ch < 8; ++ch)
-                replies.push_back(text("/1/trackname" + std::to_string(ch + 1), "T" + std::to_string(first + ch)));
-        };
-        osc::Logic logic([&](const osc::Bytes& b) {
-            for (auto& m : osc::decode(b.data(), b.size())) {
-                if (m.address == "/1/bank+" && first < 12) { first = std::min(12, first + 8); show(); }
-                else if (m.address == "/1/bank-" && first > 0) { first = std::max(0, first - 8); show(); }
-                else if (m.address == "/1/track+" && first < 12) { ++first; show(); }
-                else if (m.address.compare(0, 9, "/1/volume") == 0) faders.push_back(first + m.address.back() - '1');
-            }
-        });
-        std::map<int, std::string> seen;
-        auto run = [&](int steps) {
-            for (int n = 0; n < steps; ++n) {
-                for (auto& r : replies) logic.receive(r.data(), r.size());
-                replies.clear();
-                logic.tick(0.5);
-            }
-            for (auto& e : logic.snapshot())
-                if (e.second.type == LinkEvent::Type::Name) seen[e.first] = e.second.name;
-        };
-        show();
-        run(80);
-        CHECK(seen.size() == 20 && seen[19] == "T19" && !logic.busy());
-        for (int strip : { 17, 2, 10, 19, 13 }) {          // up and down past the overlap
-            faders.clear();
-            logic.set({ strip, Kind::Level, 0 }, 0.5);
-            run(60);
-            CHECK(faders.size() == 1 && faders[0] == strip && !logic.busy() && !logic.takeMoved());
-        }
-    }
-
-    // Reconnecting: Logic already knows the surface and says nothing until the bank moves.
-    for (int start : { 0, 1, 2 }) {
-        int bank = start;                                  // 20 channels, 3 banks
-        std::vector<osc::Bytes> replies;
-        auto show = [&] {
-            for (int ch = 0; ch < 8; ++ch) {
-                const int at = bank * 8 + ch;
-                osc::Bytes b;
-                for (const std::string& t : { "/1/trackname" + std::to_string(ch + 1), std::string(",s"),
-                                              at < 20 ? "T" + std::to_string(at) : std::string("-") }) {
-                    b.insert(b.end(), t.begin(), t.end());
-                    b.insert(b.end(), 4 - t.size() % 4, 0);
-                }
-                replies.push_back(b);
-            }
-        };
-        osc::Logic logic([&](const osc::Bytes& b) {
-            for (auto& m : osc::decode(b.data(), b.size())) {
-                if (m.address == "/1/bank+" && bank < 2) { ++bank; show(); }
-                else if (m.address == "/1/bank-" && bank > 0) { --bank; show(); }
-            }
-        });
-        for (int n = 0; n < 80; ++n) {
-            for (auto& r : replies) logic.receive(r.data(), r.size());
-            replies.clear();
-            logic.tick(0.5);
-        }
-        std::set<int> named;
-        for (auto& e : logic.snapshot())
-            if (e.second.type == LinkEvent::Type::Name) named.insert(e.first);
-        CHECK(named.size() == 20 && !logic.busy());
-    }
-
-    // As Logic behaves: a page 1 button is dropped while page 2 shows, and the user can move
-    // the bank between two Stores without the walker knowing.
-    {
-        int bank = 0, page = 1, shift = 0;                 // 16 channels, 2 banks
-        std::vector<int> written;                          // absolute channel of each fader write
-        std::vector<osc::Bytes> replies;
-        auto show = [&] {
-            for (int ch = 0; ch < 8; ++ch) {
-                osc::Bytes b;
-                for (const std::string& t : { "/1/trackname" + std::to_string(ch + 1), std::string(",s"),
-                                              "T" + std::to_string(bank * 8 + ch) }) {
-                    b.insert(b.end(), t.begin(), t.end());
-                    b.insert(b.end(), 4 - t.size() % 4, 0);
-                }
-                replies.push_back(b);
-            }
-        };
-        osc::Logic logic([&](const osc::Bytes& b) {
-            for (auto& m : osc::decode(b.data(), b.size())) {
-                if (m.address == "/1") page = 1;
-                else if (m.address == "/2") page = 2;
-                else if (page != 1) continue;
-                else if (m.address.compare(0, 9, "/1/volume") == 0)
-                    written.push_back(bank * 8 + shift + m.address.back() - '1');
-                else if (m.address == "/1/bank+" && bank < 1) { ++bank; shift = 0; show(); }
-                else if (m.address == "/1/bank-") { shift = 0; if (bank > 0) --bank; show(); }
-                else if (m.address == "/1/track+") ++shift;
-            }
-        });
-        auto run = [&](int steps) {
-            for (int n = 0; n < steps; ++n) {
-                for (auto& r : replies) logic.receive(r.data(), r.size());
-                replies.clear();
-                logic.tick(0.5);
-            }
-        };
-        auto named = [&] {
-            std::map<int, std::string> out;
-            for (auto& e : logic.snapshot())
-                if (e.second.type == LinkEvent::Type::Name) out[e.first] = e.second.name;
-            return out;
-        };
-        show();
-        run(80);
-        CHECK(named().size() == 16 && named()[15] == "T15");
-        for (int moved : { 0, 1 }) {                       // the user picks a bank, then Store
-            bank = moved;
-            show();
-            run(4);
-            logic.refresh();
-            run(80);
-            CHECK(named().size() == 16 && named()[0] == "T0" && named()[15] == "T15" && !logic.busy());
-            CHECK(bank == 0);                              // and back to the first bank
-        }
-        logic.set({ 12, Kind::Level, 0 }, 0.5);            // a recall in the second bank
-        run(8);
-        CHECK(shift == 5);                                 // one channel at a time
-        run(20);
-        CHECK(bank == 0 && !logic.busy());
-        bank = 1;                  // moved by the user, then an apply: down first, then upwards
-        show();
-        run(4);
-        written.clear();
-        logic.set({ 12, Kind::Level, 0 }, 0.7);
-        logic.set({ 2, Kind::Level, 0 }, 0.7);
-        run(30);
-        CHECK((written == std::vector<int>{ 2, 12 }) && !logic.takeMoved() && bank == 0);
-        bank = 1;                                          // the user's own move is left alone
-        show();
-        run(20);
-        CHECK(bank == 1);
-    }
-
     // Ardour: strips and sends addressed directly.
     {
         std::vector<osc::Message> sent;
@@ -641,7 +383,6 @@ int main() {
               && sent[0].args[0].number == 3 && sent[0].args[1].number == 5);
     }
 
-    std::printf(failures ? "%d failure(s)\n" : "all tests passed\n", failures);
     // Accessibility: step until no closer, even when the target cannot be hit.
     {
         long long at = 0;
@@ -687,5 +428,6 @@ int main() {
         CHECK((jumps == std::vector<bool>{ false, false }));
     }
 
+    std::printf(failures ? "%d failure(s)\n" : "all tests passed\n", failures);
     return failures != 0;
 }

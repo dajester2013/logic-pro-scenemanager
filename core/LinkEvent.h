@@ -3,7 +3,7 @@
 
 namespace snap {
 
-// What a link (Mackie or OSC) reports about one channel.
+// What a link reports about one channel.
 struct LinkEvent {
     enum class Type { Level, Mute, Solo, Name, Pan, Send, SendOn };
     Type type;

@@ -79,7 +79,7 @@ struct Show {
     std::vector<Scene> scenes;           // library
     std::vector<int> cues;               // show list: scene ids, repeats allowed
     Filter safes;                        // global safes
-    std::string link = "mcu";            // "mcu" (Mackie), "osc" (Logic) or "ardour" (OSC)
+    std::string link = "mcu";            // "ax" (macOS), "mcu" (Mackie) or "ardour" (OSC)
     int position = -1;                   // last fired cue
     int cued = -1;                       // cue picked for GO, if not simply the following one
     int nextCue() const { return cued >= 0 ? cued : position + 1; }

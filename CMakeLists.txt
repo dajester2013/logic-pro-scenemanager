@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 enable_testing()
-add_library(snap_core STATIC core/Model.cpp core/Engine.cpp core/Serialize.cpp core/mcu/Mcu.cpp core/mcu/SendSession.cpp core/osc/Osc.cpp core/osc/TouchOsc.cpp core/osc/Logic.cpp core/osc/Ardour.cpp)
+add_library(snap_core STATIC core/Model.cpp core/Engine.cpp core/Serialize.cpp core/mcu/Mcu.cpp core/mcu/SendSession.cpp core/osc/Osc.cpp core/osc/Ardour.cpp)
 set_target_properties(snap_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_executable(core_tests tests/tests.cpp)
 target_link_libraries(core_tests PRIVATE snap_core)

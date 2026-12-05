@@ -1,32 +1,49 @@
 # Logic through Accessibility (macOS)
 
-On macOS this is the only link; Mackie and OSC are switched off. It reads and writes the
-Mixer window the way a screen reader does.
-
-Volume jumps: in a recall with a 0 s fade, a long move is made by typing into the dB box under the fader. Timed fades move the faders. Pan and sends have no such box, and Logic moves a slider only one step per write, so they are seen to travel.
-
-Logic moves selected channels together, so before writing, Snapshots cuts the selection down to one channel. It does not reselect the others afterwards.
+On macOS this is the only link. It reads and operates Logic's Mixer window the way a screen
+reader does.
 
 ## Setup
 
 1. Open the plugin. Allow the Accessibility request in System Settings > Privacy &
-   Security > Accessibility, then quit and reopen Logic.
-2. Keep Logic's Mixer open. Channels may be scrolled out of view. For Store and recall the
-   plugin switches the Mixer to All, with every type filter on, so
-   channels in closed track stacks are included, then puts your view back.
+   Security > Accessibility, then quit and reopen Logic. The permission belongs to the
+   process that hosts the plugin.
+2. Keep Logic's Mixer open.
 
-## What it does
+## What it recalls
 
-- Level, pan, mute, solo, send level and send on/off, for every strip in the Mixer.
+Level, pan, mute, solo, send level and send on/off, for every strip in the Mixer.
+
+## What you will see
+
+- **The view changes briefly.** For Store and recall the Mixer is switched to **All** with
+  every type filter on, so channels in closed track stacks are included. Your view is put
+  back afterwards.
+- **The selection is reduced to one channel** before writing, because Logic moves selected
+  channels together. The others are not reselected.
+- **0 s recall:** a long volume move is made by typing into the dB box under the fader, so it
+  jumps. The selection flickers while this happens, and Logic may come to the front.
+- **Everything else travels.** Logic moves a slider only one step per write, about 0.8 ms
+  each. Timed fades, pan and sends are all done this way.
+- **Taking hold of a control** during a fade drops it out of the fade.
+
+## Matching
+
+- Channels are matched by full name. Renaming one breaks its link to scenes. Duplicated names
+  can only be told apart by their order.
 - Sends are matched by bus, not by slot.
-- Channels are matched by full name. Renaming one breaks its link to scenes; duplicated
-  names can only be told apart by their order.
 - A channel the scene has that is no longer in the mixer is left alone.
+- Channel types (for the safe matrix tabs) are worked out from the controls on each strip.
 
 ## Limits
 
-- Depends on how Logic labels its controls, so a Logic update can break it.
-- A slider moves one step per write, so large moves travel, taking about 0.1 s.
+- It depends on how Logic labels its controls, so a Logic update can break it. Written
+  against Logic Pro Creator Studio with its interface in English.
 - Input gain, EQ and plug-ins are not recalled.
 - Grouped faders have not been tried.
 - Scenes stored over Mackie or OSC should be stored again.
+
+## If it does not connect
+
+The plugin's status line says why: Accessibility not allowed, Logic not found, or the Mixer
+not open. After a rebuild macOS may need the permission switched off and on again.

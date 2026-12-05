@@ -23,9 +23,6 @@ public:
     virtual void refresh() = 0;
     virtual bool busy() const = 0;               // true while still looking or sending
     virtual std::vector<Event> snapshot() const = 0;
-    // True once after channels were found to have moved and have been looked up again.
-    // Whatever was being sent was dropped, so the recall has to be repeated.
-    virtual bool takeMoved() { return false; }
 };
 
 } // namespace snap::osc

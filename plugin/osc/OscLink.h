@@ -13,7 +13,6 @@ public:
     void send(const snap::ParamId& p, double value) override;
     void tick(double seconds) override;
     void resync() override;
-    bool takeMoved() override;
     bool canReadSends() const override { return true; }
     void readSends(const std::vector<int>&) override;
     bool sendsBusy() const override;

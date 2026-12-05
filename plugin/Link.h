@@ -18,8 +18,6 @@ public:
     virtual void sendJump(const snap::ParamId& p, double value) { send(p, value); }
     virtual void tick(double seconds) = 0;
     virtual void resync() = 0;                     // replay everything known
-    // True once if channels had moved under a recall, which then has to be repeated.
-    virtual bool takeMoved() { return false; }
 
     // Why the mixer cannot be reached just now; empty if it can.
     virtual std::string status() const { return {}; }

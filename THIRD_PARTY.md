@@ -1,6 +1,7 @@
 # Third-party code
 
-`core/osc/` and `plugin/osc/` are a C++ port of the TouchOSC channel in
+The OSC message handling in `core/osc/` and `plugin/osc/` started as a C++ port of part of the
+TouchOSC channel in
 https://github.com/rosasynthesiz/logic-pro-mcp, used under its licence:
 
 ```
@@ -26,6 +27,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
-
-Bank position (`/1/track#1`) learned from https://github.com/ziginfo/LogicPro-Chataigne-Module
-(The Unlicense). No code taken.

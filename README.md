@@ -1,59 +1,89 @@
-# Logic Snapshots (scaffold)
+# Logic Snapshots
 
-Mixer snapshots for Logic Pro: scenes, show list, global safes, crossfades.
-Two ways of reaching Logic, chosen in the plugin: Mackie Control (`docs/mackie.md`) or OSC
-(`docs/osc.md`). **Neither is tested in Logic.**
+Mixer snapshots for Logic Pro: scenes, a cue list, global safes, per-scene recall scope and
+crossfades. It is an Audio Unit that you insert once in a project.
 
-## Build (macOS, Xcode and CMake)
+**State: early, and under test.** See [Status](#status).
 
-    cmake -B build -G Xcode
-    cmake --build build --config Release
-    ctest --test-dir build -C Release
+## How it reaches the mixer
 
-Insert **Snapshots** on a spare track or aux in your template, then use
-File > Save as Template. The show is stored in the plugin's state.
+| Where | Link | Document |
+|---|---|---|
+| macOS (Logic) | The Mixer window, through macOS Accessibility | [docs/accessibility.md](docs/accessibility.md) |
+| Windows (experimental) | Mackie Control, or Ardour's OSC | [docs/windows.md](docs/windows.md), [docs/mackie.md](docs/mackie.md), [docs/osc.md](docs/osc.md) |
 
-## Windows
+Logic has no API for its mixer. Mackie Control and OSC were tried first and did not work
+reliably with it, so on macOS only Accessibility is used.
 
-See `docs/windows.md`.
+## Build and install (macOS)
 
-## Core tests (any platform)
+Needs Xcode's command line tools and CMake. Quit Logic first.
 
-    clang++ -std=c++17 core/*.cpp core/mcu/*.cpp core/osc/*.cpp tests/tests.cpp -o core_tests && ./core_tests
+    cmake -B build
+    cmake --build build --target Snapshots_AU -j8
 
-## Layout
+The build copies `Snapshots.component` to `~/Library/Audio/Plug-Ins/Components/`. The first
+configure downloads JUCE.
 
-- `core/mcu/`, `core/osc/` the two protocols; `plugin/mcu/`, `plugin/osc/` their links
-- `preview/` runs the editor on made-up data (build the `SnapshotsPreview` target)
-- `core/` scenes, safes, show list, crossfade engine, save format
-- `plugin/` JUCE Audio Unit, editor, virtual Mackie Control units
-- `tests/` core tests
+Then, in Logic:
+
+1. Insert **Snapshots** on a spare track or aux (File > Save as Template keeps it for new projects).
+2. Allow the Accessibility request in System Settings > Privacy & Security > Accessibility,
+   then quit and reopen Logic.
+3. Open Logic's Mixer. The plugin should say how many channels it sees.
 
 ## Using it
 
-- **Store new** saves the current mixer as a scene and adds a cue. GO fires the cue you click (even the live
-  one), otherwise the following one. Double-click fires at once.
+- **Store new** saves the current mixer as a scene and adds a cue.
+- **GO** fires the cue you clicked (even the live one), otherwise the following one.
+  Double-click fires at once.
+- Each scene has a **fade** time. With 0 s the faders jump; otherwise they move over that time,
+  as do pan and send levels. Unmuting happens at the start of a fade, muting at the end.
+- **Apply to all** gives every scene the selected scene's fade time.
 - **Recall** ticks choose what a scene moves; **Channels left out of this scene** does it per channel.
 - **Open safe matrix**: ticked cells are never recalled. Drag to paint; click a channel or column
   heading for the whole line.
-- **Apply to all** gives every scene the selected scene's fade time.
 - **Preview changes** lists what firing the selected scene would move.
 - **Show Lock** blocks editing; GO and Previous still work.
-- **Scan channels** finds channel types, which become tabs in the matrix.
-- MIDI into `Snapshots Control`: CC 80 GO, CC 81 Previous, CC 82 fire cue number.
+- MIDI into the `Snapshots Control` port: CC 80 GO, CC 81 Previous, CC 82 fire cue number
+  (the value).
 - Only one instance connects.
 
-## Not done
+The show (scenes, cues, safes) is saved in the plugin's state, so it travels with the project.
 
-- Any testing in Logic
-- Sends over Mackie; insert bypass, plugin parameters, instrument on/off
-- Point cues (4.5), multiple named shows
+## Status
+
+Checked against a running Logic, with the link driven from a test program: reading every
+channel (including those in a closed track stack), writing level, pan and solo, switching and
+restoring the Mixer view, and clearing a multiple selection.
+
+Not yet checked in Logic: the installed plugin end to end, timed fades, writing mute and sends
+through the plugin, the typed jump as built into the plugin, off-screen channels, grouped
+faders, duplicated channel names. The Windows build has not been compiled since the
+Accessibility work.
+
+Not done: insert bypass, plug-in parameters, instrument on/off, input gain, point cues,
+multiple named shows.
+
+## Development
+
+Core tests (any platform):
+
+    clang++ -std=c++17 core/*.cpp core/mcu/*.cpp core/osc/*.cpp tests/tests.cpp -o core_tests && ./core_tests
+
+The `SnapshotsPreview` target runs the editor on made-up data, without Logic. How the code
+fits together is in [docs/architecture.md](docs/architecture.md).
 
 ## CI build
 
-`.github/workflows/build-au.yml` builds, tests and validates the AU, when started by hand, on GitHub's macOS
-runners. Download the `Snapshots-AU` artifact from the run, unzip it twice (GitHub's zip,
-then ours), and copy `Snapshots.component` to `~/Library/Audio/Plug-Ins/Components/`.
-The build is not notarised, so macOS may block it until you run:
+`.github/workflows/build-au.yml` builds, tests and validates the AU, when started by hand, on
+GitHub's macOS runners. Download the `Snapshots-AU` artifact from the run, unzip it twice
+(GitHub's zip, then ours), and copy `Snapshots.component` to
+`~/Library/Audio/Plug-Ins/Components/`. The build is not notarised, so macOS may block it until
+you run:
 
     xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/Snapshots.component
+
+## Licences
+
+Third-party code is listed in [THIRD_PARTY.md](THIRD_PARTY.md).

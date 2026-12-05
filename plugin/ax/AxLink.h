@@ -7,8 +7,8 @@
 #include "../Link.h"
 
 // Logic's mixer through macOS Accessibility: every strip the Mixer window holds, scrolled
-// into view or not. Strip ids are positions in that mixer; a send's index is its bus
-// number less one, so a scene follows the bus and not the slot.
+// into view or not. Strip ids are given to channels by name and kept (Show::known); a
+// send's index is its bus number less one, so a scene follows the bus and not the slot.
 //
 // All talk with Logic happens on this link's own thread: a call waits for Logic, and so
 // must not be made while holding the processor's lock.

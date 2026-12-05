@@ -69,7 +69,7 @@ void Processor::selectLink(const std::string& wantedKind) {
         engine.stop();
         engine.live.clear();
         // What the plugin believes may be a moment old: a recall checks every value.
-        engine.resendAll = kind == "osc" || kind == "ax";
+        engine.resendAll = kind == "ax";
         pending = -1;
         old = std::move(link);
         show.link = kind;
@@ -238,15 +238,6 @@ void Processor::hiResTimerCallback() {
     if (pending >= 0 && !link->sendsBusy()) {   // the readings arrived in link->tick
         if (link->status().empty()) capture(pending);
         pending = -1;
-    }
-    if (link->takeMoved()) {            // fire the current cue again, by the new positions
-        engine.stop();
-        engine.live.clear();
-        link->resync();
-        replay = false;
-        if (show.position >= 0 && show.position < (int) show.cues.size())
-            if (const auto* scene = show.find(show.cues[(size_t) show.position]))
-                engine.recall(*scene, show.safes, show.strips);
     }
     std::map<std::string, std::string> types;
     if (link->takeScan(types)) {
