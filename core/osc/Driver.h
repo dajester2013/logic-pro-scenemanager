@@ -1,3 +1,4 @@
+// The per-DAW OSC interface.
 #pragma once
 #include <cstdint>
 #include <functional>

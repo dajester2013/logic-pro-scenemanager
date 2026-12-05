@@ -1,3 +1,4 @@
+// The classic view, and the window that holds either view.
 #include "Editor.h"
 #include "osc/OscPlugin.h"
 
@@ -6,15 +7,18 @@ namespace {
 enum Column { CueColumn = 1, SceneColumn, StateColumn, FadeColumn, RecallColumn, NotesColumn };
 
 struct RecallKind { snap::Kind kind; const char* label; };
-const RecallKind recallKinds[5] = { { snap::Kind::Level, "Level" }, { snap::Kind::Pan, "Pan" },
+const RecallKind recallKinds[6] = { { snap::Kind::Level, "Level" }, { snap::Kind::Pan, "Pan" },
                                     { snap::Kind::Send, "Sends" }, { snap::Kind::Mute, "Mute" },
-                                    { snap::Kind::Solo, "Solo" } };
+                                    { snap::Kind::Solo, "Solo" },
+                                    { snap::Kind::InsertBypass, "Inserts" } };
 
+// The Recalls column.
 juce::String recallText(const snap::Scene& s, bool sends) {
     juce::StringArray on;
     int possible = 0;
     for (auto& k : recallKinds) {
         if (k.kind == snap::Kind::Send && !sends) continue;
+        if (k.kind == snap::Kind::InsertBypass && !sends) continue;
         ++possible;
         if (!s.exclude.kinds.count(k.kind)) on.add(k.label);
     }
@@ -22,7 +26,9 @@ juce::String recallText(const snap::Scene& s, bool sends) {
     return on.isEmpty() ? "Nothing" : on.joinIntoString(", ");
 }
 
+// A value as Preview shows it.
 juce::String valueText(const snap::ParamId& p, double v) {
+    if (p.kind == snap::Kind::InsertBypass) return v >= 0.5 ? "bypassed" : "active";
     if (p.kind == snap::Kind::Mute || p.kind == snap::Kind::Solo || p.kind == snap::Kind::SendOn)
         return v >= 0.5 ? "on" : "off";
     return juce::String(juce::roundToInt(v * 100.0)) + "%";
@@ -38,6 +44,7 @@ juce::StringArray hiddenFrom(const snap::Scene& s, const snap::Names& shown) {
 
 } // namespace
 
+// Builds the controls and wires up their actions.
 Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc(p) {
     setLookAndFeel(&look);
     look.setColour(juce::TableHeaderComponent::backgroundColourId, juce::Colour(0xff181f22));
@@ -119,7 +126,7 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc(p) {
     erase.onClick = [this] {
         matrix.reset();
         const juce::ScopedLock sl(proc.lock);
-        if (auto* s = selected()) {
+        if (auto* s = selected(); s != nullptr && !s->locked) {
             const int id = s->id;   // s dies during the delete
             proc.show.deleteScene(id);
         }
@@ -133,10 +140,10 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc(p) {
     notes.setReturnKeyStartsNewLine(true);
     name.onTextChange = [this] { edit([this](snap::Scene& s) { s.name = name.getText().toStdString(); }); };
     notes.onTextChange = [this] { edit([this](snap::Scene& s) { s.notes = notes.getText().toStdString(); }); };
-    fade.setRange(0.0, 30.0, 0.1);
+    fade.setRange(0.0, 10.0, 0.1);
     fade.setTextValueSuffix(" s");
     fade.onValueChange = [this] { edit([this](snap::Scene& s) { s.fadeSeconds = fade.getValue(); }); };
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 6; ++i) {
         addAndMakeVisible(recall[i]);
         recall[i].setButtonText(recallKinds[i].label);
         recall[i].onClick = [this, i] {
@@ -177,11 +184,11 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc(p) {
 
     prev.onClick = [this] {
         const juce::ScopedLock sl(proc.lock);
-        if (!proc.scanning() && !proc.storing()) proc.engine.previous(proc.show);
+        proc.fire(proc.show.position - 1);
     };
     go.onClick = [this] {
         const juce::ScopedLock sl(proc.lock);
-        if (!proc.scanning() && !proc.storing()) proc.engine.go(proc.show);
+        proc.go();
     };
     go.setColour(juce::TextButton::buttonColourId, colours::live);
     liveBox.setColour(juce::Label::backgroundColourId, colours::live);
@@ -189,25 +196,62 @@ Editor::Editor(Processor& p) : AudioProcessorEditor(p), proc(p) {
     liveBox.setJustificationType(juce::Justification::centred);
     nextBox.setJustificationType(juce::Justification::centred);
 
+    addAndMakeVisible(altButton);
+    altButton.onClick = [this] { setAlt(true); };
     setResizable(true, true);
     setResizeLimits(1110, 580, 3000, 2000);
     setSize(1280, 628);
+    bool wantAlt;
+    {
+        const juce::ScopedLock sl(proc.lock);
+        wantAlt = proc.show.altView;
+    }
+    setAlt(wantAlt);
     timerCallback();
     startTimerHz(10);
 }
 
+// Closes child windows first.
 Editor::~Editor() {
+    proc.selectedScene = 0;
+    alt.reset();
     matrix.reset();
     portsWindow.reset();
     table.setModel(nullptr);
     setLookAndFeel(nullptr);
 }
 
+// The classic view works on the cue list; the scene list view fills the window over it.
+void Editor::setAlt(bool on) {
+    matrix.reset();
+    {
+        const juce::ScopedLock sl(proc.lock);
+        proc.show.altView = on;
+        if (!on) proc.show.setUseCues(true);
+    }
+    if (on && alt == nullptr) {
+        alt = std::make_unique<AltView>(proc, [this](int sceneId) { openMatrix(sceneId); },
+                                        [this] { setAlt(false); });
+        addAndMakeVisible(*alt);
+        alt->setBounds(getLocalBounds());
+    } else if (!on && alt != nullptr) {
+        // The button that asked for this is inside the view, so let its click finish first.
+        alt->setVisible(false);
+        juce::MessageManager::callAsync([old = std::shared_ptr<AltView>(std::move(alt))] {});
+        table.deselectAllRows();
+        table.updateContent();
+    }
+}
+
+// Cue list left, selected scene right, transport below.
 void Editor::resized() {
+    if (alt != nullptr) alt->setBounds(getLocalBounds());
     auto area = getLocalBounds().reduced(12);
 
     auto top = area.removeFromTop(30);
     lockButton.setBounds(top.removeFromRight(96));
+    top.removeFromRight(8);
+    altButton.setBounds(top.removeFromRight(110));
     top.removeFromRight(8);
     if (scan.isVisible()) {
         scan.setBounds(top.removeFromRight(110));
@@ -266,8 +310,8 @@ void Editor::resized() {
     preview.setBounds(actions);
     inner.removeFromBottom(8);
     auto ticks = inner.removeFromBottom(26);
-    recallLabel.setBounds(ticks.removeFromLeft(60));
-    for (auto& r : recall) r.setBounds(ticks.removeFromLeft(78));
+    recallLabel.setBounds(ticks.removeFromLeft(54));
+    for (auto& r : recall) r.setBounds(ticks.removeFromLeft(64));
     inner.removeFromBottom(8);
     auto fadeRow = inner.removeFromBottom(26);
     fadeLabel.setBounds(fadeRow.removeFromLeft(50));
@@ -278,21 +322,25 @@ void Editor::resized() {
     notes.setBounds(inner);
 }
 
+// Background.
 void Editor::paint(juce::Graphics& g) {
     g.fillAll(getLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId));
 }
 
+// Selects a row from outside.
 void Editor::selectCue(int row) {
     table.updateContent();
     table.selectRow(row);
     timerCallback();
 }
 
+// One row per cue.
 int Editor::getNumRows() {
     const juce::ScopedLock sl(proc.lock);
     return (int) proc.show.cues.size();
 }
 
+// Live, Next and selected rows.
 void Editor::paintRowBackground(juce::Graphics& g, int row, int w, int h, bool isSelected) {
     const juce::ScopedLock sl(proc.lock);
     if (row == proc.show.position) g.fillAll(colours::live);
@@ -304,6 +352,7 @@ void Editor::paintRowBackground(juce::Graphics& g, int row, int w, int h, bool i
     }
 }
 
+// One cell of the cue list.
 void Editor::paintCell(juce::Graphics& g, int row, int column, int w, int h, bool) {
     const juce::ScopedLock sl(proc.lock);
     if (row < 0 || row >= (int) proc.show.cues.size()) return;
@@ -323,7 +372,15 @@ void Editor::paintCell(juce::Graphics& g, int row, int column, int w, int h, boo
     g.drawText(text, 8, 0, w - 10, h, juce::Justification::centredLeft);
 }
 
-void Editor::selectedRowsChanged(int) { showScene(); }
+// Tells the processor which scene Store means.
+void Editor::selectedRowsChanged(int) {
+    {
+        const juce::ScopedLock sl(proc.lock);
+        const auto* s = selected();
+        proc.selectedScene = s != nullptr ? s->id : 0;
+    }
+    showScene();
+}
 
 // Picking a cue makes it what GO fires, including the live one.
 void Editor::cellClicked(int row, int, const juce::MouseEvent&) {
@@ -334,11 +391,13 @@ void Editor::cellClicked(int row, int, const juce::MouseEvent&) {
     timerCallback();
 }
 
+// Fires the cue.
 void Editor::cellDoubleClicked(int row, int, const juce::MouseEvent&) {
     const juce::ScopedLock sl(proc.lock);
-    if (!proc.scanning() && !proc.storing() && !proc.show.locked) proc.engine.fire(proc.show, row);
+    if (!proc.show.locked) proc.fire(row);
 }
 
+// Fills the selected-scene panel.
 void Editor::showScene() {
     const juce::ScopedLock sl(proc.lock);
     auto* s = selected();
@@ -349,13 +408,16 @@ void Editor::showScene() {
     if (!notes.hasKeyboardFocus(true)) notes.setText(s ? utf8(s->notes) : juce::String(), false);
     if (!fade.isMouseButtonDown(true))
         fade.setValue(s ? s->fadeSeconds : 0.0, juce::dontSendNotification);
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < 6; ++i)
         recall[i].setToggleState(s != nullptr && !s->exclude.kinds.count(recallKinds[i].kind)
-                                     && (recallKinds[i].kind != snap::Kind::Send || hasSends(proc.show.link)),
+                                     && (recallKinds[i].kind != snap::Kind::Send || hasSends(proc.show.link))
+                                     && (recallKinds[i].kind != snap::Kind::InsertBypass || hasInserts(proc.show.link)),
                                  juce::dontSendNotification);
 }
 
+// Brings the view up to date.
 void Editor::timerCallback() {
+    if (alt != nullptr) return;      // it looks after itself
     int stored = -1;
     {
         const juce::ScopedLock sl(proc.lock);
@@ -415,9 +477,10 @@ void Editor::timerCallback() {
         safes.setEnabled(!locked);
         fade.setEnabled(!locked && have);
         fadeAll.setEnabled(!locked && have);
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < 6; ++i)
             recall[i].setEnabled(!locked && have
-                                 && (recallKinds[i].kind != snap::Kind::Send || hasSends(show.link)));
+                                 && (recallKinds[i].kind != snap::Kind::Send || hasSends(show.link))
+                                 && (recallKinds[i].kind != snap::Kind::InsertBypass || hasInserts(show.link)));
 
         const auto filter = show.safes.followed(show.strips);
         int controls = 0, channels = 0;
@@ -444,6 +507,7 @@ void Editor::timerCallback() {
     table.repaint();
 }
 
+// The selected cue's scene, or null.
 snap::Scene* Editor::selected() {
     const int r = table.getSelectedRow();
     if (r < 0 || r >= (int) proc.show.cues.size()) return nullptr;
@@ -452,20 +516,23 @@ snap::Scene* Editor::selected() {
     return nullptr;
 }
 
+// Changes the selected scene unless it or the show is locked.
 void Editor::edit(const std::function<void(snap::Scene&)>& fn) {
     const juce::ScopedLock sl(proc.lock);
     if (proc.show.locked) return;
-    if (auto* s = selected()) fn(*s);
+    if (auto* s = selected(); s != nullptr && !s->locked) fn(*s);
 }
 
 void Editor::storeNew() { proc.store(0); }
 
+// Move up and Move down.
 void Editor::move(int delta) {
     const juce::ScopedLock sl(proc.lock);
     const int row = table.getSelectedRow();
     if (proc.show.moveCue(row, delta)) table.selectRow(row + delta);
 }
 
+// Scenes to add to the cue list.
 void Editor::showAddCueMenu() {
     juce::PopupMenu menu;
     const juce::ScopedLock sl(proc.lock);
@@ -480,6 +547,7 @@ void Editor::showAddCueMenu() {
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(addCue));
 }
 
+// What firing the selected scene would move.
 void Editor::showPreview() {
     juce::String text;
     {
@@ -495,6 +563,7 @@ void Editor::showPreview() {
             for (auto& k : recallKinds)
                 if (k.kind == c.id.kind) text << k.label;
             if (c.id.kind == snap::Kind::Send) text << " " << sendName(proc.show.link, c.id.index);
+            if (c.id.kind == snap::Kind::InsertBypass) text << " " << pluginName(proc.show.plugins, c.id.index);
             if (c.id.kind == snap::Kind::SendOn)
                 text << "Send " << sendName(proc.show.link, c.id.index) << " on/off";
             text << "   " << (c.known ? valueText(c.id, c.from) : juce::String("?"))
@@ -514,6 +583,7 @@ void Editor::showPreview() {
                                            getLocalArea(&preview, preview.getLocalBounds()), this);
 }
 
+// The MIDI ports window.
 void Editor::openPorts() {
     portsWindow = std::make_unique<PortsWindow>(proc,
         [safeThis = juce::Component::SafePointer<Editor>(this)] {
@@ -521,6 +591,7 @@ void Editor::openPorts() {
         });
 }
 
+// Global safes (0) or a scene's recall filter.
 void Editor::openMatrix(int sceneId) {
     matrix = std::make_unique<SafeWindow>(proc, sceneId,
         [safeThis = juce::Component::SafePointer<Editor>(this)] {

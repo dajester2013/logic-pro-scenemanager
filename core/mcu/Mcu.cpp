@@ -1,3 +1,4 @@
+// The Mackie Control protocol, as a surface unit, the master fader and the type scanner.
 #include "Mcu.h"
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,7 @@ const Step kSteps[] = {
     { 0x3E, "MIDI" }, { 0x3F, "Input" }, { 0x40, "Audio" }, { 0x41, "Instrument" },
     { 0x42, "Aux" }, { 0x43, "Bus" }, { 0x44, "Output" },
 };
+// Length of the table above.
 constexpr int kNumSteps = (int) (sizeof(kSteps) / sizeof(kSteps[0]));
 
 double panToValue(int pan) { return (pan + 64) / 127.0; }
@@ -33,6 +35,7 @@ bool parsePan(const std::string& text, int& pan) {
     return true;
 }
 
+// Without the padding spaces of a display cell.
 std::string trimmed(const std::string& s) {
     const auto a = s.find_first_not_of(' ');
     if (a == std::string::npos) return {};
@@ -43,6 +46,7 @@ std::string trimmed(const std::string& s) {
 
 Surface::Surface(Send s) : send(std::move(s)) {}
 
+// Decodes faders, buttons and the display.
 std::vector<Event> Surface::receive(const std::uint8_t* d, std::size_t size) {
     std::vector<Event> events;
     if (size == 0) return events;
@@ -84,6 +88,7 @@ std::vector<Event> Surface::receive(const std::uint8_t* d, std::size_t size) {
     return events;
 }
 
+// Releases touched faders and reports names once they settle.
 std::vector<Event> Surface::tick(double seconds) {
     std::vector<Event> events;
     for (int ch = 0; ch < kChannels; ++ch) {
@@ -100,6 +105,7 @@ std::vector<Event> Surface::tick(double seconds) {
     return events;
 }
 
+// Everything known, to replay.
 std::vector<Event> Surface::snapshot() const {
     std::vector<Event> events;
     for (int ch = 0; ch < kChannels; ++ch) {
@@ -113,6 +119,7 @@ std::vector<Event> Surface::snapshot() const {
     return events;
 }
 
+// Touches the fader and moves it.
 void Surface::setFader(int ch, double value) {
     if (ch < 0 || ch >= kChannels) return;
     auto& c = channels[ch];
@@ -130,12 +137,14 @@ void Surface::setMute(int ch, bool on) {
     press(kMuteNote + ch);
 }
 
+// Presses only if the state differs.
 void Surface::setSolo(int ch, bool on) {
     if (ch < 0 || ch >= kChannels || channels[ch].solo == (int) on) return;
     channels[ch].solo = on;
     press(kSoloNote + ch);
 }
 
+// Turns the V-Pot by the difference from the shown value.
 void Surface::setPan(int ch, double value) {
     if (ch < 0 || ch >= kChannels || !panMode) return;
     auto& c = channels[ch];
@@ -152,6 +161,7 @@ void Surface::setPan(int ch, double value) {
 
 void Surface::setPanMode(bool on) { panMode = on; }
 
+// Takes pan from the display's lower row.
 void Surface::readPan(int ch, std::vector<Event>& events) {
     auto& c = channels[ch];
     int pan = 0;
@@ -162,25 +172,30 @@ void Surface::readPan(int ch, std::vector<Event>& events) {
     events.push_back({ Event::Type::Pan, ch, panToValue(pan), {} });
 }
 
+// Button down then up.
 void Surface::press(int note) {
     button(note, true);
     button(note, false);
 }
 
+// One edge of a button, for chords.
 void Surface::button(int note, bool down) {
     emit(0x90, (std::uint8_t) note, down ? 127 : 0);
 }
 
+// Sends one three-byte message.
 void Surface::emit(std::uint8_t a, std::uint8_t b, std::uint8_t c) {
     if (send) send({ a, b, c });
 }
 
+// True if the message was the master fader moving.
 bool MasterFader::receive(const std::uint8_t* d, std::size_t size) {
     if (size != 3 || d[0] != 0xE0 + kChannels) return false;
     value = ((d[2] << 7) | d[1]) / 16383.0;
     return true;
 }
 
+// Moves the master fader.
 void MasterFader::set(double wanted, const Surface::Send& send) {
     if (touchLeft <= 0) send({ 0x90, kTouchNote + kChannels, 127 });
     touchLeft = kTouchHold;
@@ -189,16 +204,19 @@ void MasterFader::set(double wanted, const Surface::Send& send) {
     send({ 0xE0 + kChannels, (std::uint8_t) (v & 127), (std::uint8_t) (v >> 7) });
 }
 
+// Releases the fader after a pause.
 void MasterFader::tick(double seconds, const Surface::Send& send) {
     if (touchLeft > 0 && (touchLeft -= seconds) <= 0) send({ 0x90, kTouchNote + kChannels, 0 });
 }
 
+// Begins finding each channel's type.
 void Scanner::start() {
     types.clear();
     step = 0;
     waited = -1;                 // first button not pressed yet
 }
 
+// Steps through the type filters; true once finished.
 bool Scanner::tick(double seconds, const std::vector<std::string>& names,
                    const std::function<void(int, bool)>& button) {
     if (step < 0) return false;

@@ -1,3 +1,4 @@
+// The Mackie Control link.
 #pragma once
 #include <array>
 #include <juce_audio_devices/juce_audio_devices.h>

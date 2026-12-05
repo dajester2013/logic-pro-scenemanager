@@ -1,3 +1,4 @@
+// The Accessibility link.
 #pragma once
 #include <ApplicationServices/ApplicationServices.h>
 #include <juce_core/juce_core.h>
@@ -30,6 +31,8 @@ public:
     bool takeTypes(std::map<std::string, std::string>&) override;
     void setKnown(const snap::Names& saved) override;
     bool takeKnown(snap::Names& out) override;
+    void setPlugins(const snap::Names& saved) override;
+    bool takePlugins(snap::Names& out) override;
 
 private:
     // Holds one reference to an Accessibility element.
@@ -60,6 +63,7 @@ private:
     bool findMixer();
     std::vector<std::string> stripNames() const;
     int idFor(const std::string& name, int occurrence);   // takes `state`
+    int pluginId(const std::string& name, int occurrence);   // takes `state`
     void readStrip(int strip, AXUIElementRef e, std::map<int, std::string>& names,
                    std::map<std::string, std::string>& types);
     void write();
@@ -81,6 +85,8 @@ private:
     std::map<int, std::string> names;             // the strips showing now
     snap::Names known;                            // every id handed out, hidden or not
     bool knownChanged = false;
+    snap::Names plugins;                          // plug-in ids by name
+    bool pluginsChanged = false;
     snap::Values values;
     std::vector<std::pair<int, snap::LinkEvent>> events;
     std::map<std::string, std::string> types;

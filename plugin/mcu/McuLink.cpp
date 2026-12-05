@@ -1,3 +1,4 @@
+// The Mackie Control link: MIDI ports for eight surface units.
 #include "McuLink.h"
 #include "../Ports.h"
 
@@ -8,6 +9,7 @@ namespace {
 constexpr int kMasterStrip = snap::mcu::kUnits * snap::mcu::kChannels;
 }
 
+// Wires each unit's messages to its output port.
 McuLink::McuLink(const snap::Show& ports) {
     chosen.ports = ports.ports;
     for (auto& unit : units)
@@ -19,6 +21,7 @@ McuLink::McuLink(const snap::Show& ports) {
 
 McuLink::~McuLink() { close(); }
 
+// Virtual ports on macOS, chosen ones elsewhere.
 bool McuLink::open() {
     bool ok = false;
    #if JUCE_MAC   // virtual ports
@@ -51,6 +54,7 @@ bool McuLink::open() {
     return true;
 }
 
+// Inputs first, then outputs.
 void McuLink::close() {
     // Inputs first and without the lock: stopping waits for running callbacks.
     for (auto& unit : units) unit.in.reset();
@@ -71,6 +75,7 @@ void McuLink::send(const snap::ParamId& p, double value) {
     else write(p, value);
 }
 
+// One control on its unit.
 void McuLink::write(const snap::ParamId& p, double value) {
     if (p.strip == kMasterStrip) {
         if (p.kind == snap::Kind::Level)
@@ -86,11 +91,13 @@ void McuLink::write(const snap::ParamId& p, double value) {
     else if (p.kind == snap::Kind::Solo) surface.setSolo(channel, value >= 0.5);
 }
 
+// Sends to one unit.
 void McuLink::emitTo(int unit, const snap::mcu::Bytes& b) {
     if (unit >= 0 && unit < snap::mcu::kUnits && units[(size_t) unit].out != nullptr)
         units[(size_t) unit].out->sendMessageNow(juce::MidiMessage(b.data(), (int) b.size()));
 }
 
+// Starts a send reading.
 void McuLink::readSends(const std::vector<int>& strips) {
     const juce::ScopedLock sl(state);
     if (session.active()) return;
@@ -101,16 +108,19 @@ void McuLink::readSends(const std::vector<int>& strips) {
     session.read(channels);
 }
 
+// Sends still being read or written.
 bool McuLink::sendsBusy() const {
     const juce::ScopedLock sl(state);
     return session.active() || !waiting.empty();
 }
 
+// The surface offered no sends.
 bool McuLink::sendsNotFound() const {
     const juce::ScopedLock sl(state);
     return session.foundNone();
 }
 
+// Advances send sessions, scans and units.
 void McuLink::tick(double seconds) {
     std::vector<snap::mcu::SendSession::Reading> readings;
     {
@@ -159,6 +169,7 @@ void McuLink::tick(double seconds) {
         scanDone = true;
 }
 
+// Reports everything known again.
 void McuLink::resync() {
     for (int i = 0; i < snap::mcu::kUnits; ++i) {
         std::vector<LinkEvent> events;
@@ -176,6 +187,7 @@ void McuLink::resync() {
     if (level >= 0) deliverMaster(level);
 }
 
+// Sends to the first unit.
 void McuLink::emitMain(const snap::mcu::Bytes& b) {
     if (units[0].out != nullptr)
         units[0].out->sendMessageNow(juce::MidiMessage(b.data(), (int) b.size()));
@@ -188,16 +200,19 @@ void McuLink::deliverMaster(double level) {
     onEvent(kMasterStrip, { LinkEvent::Type::Level, 0, level, {} });
 }
 
+// Starts the channel type scan.
 void McuLink::startScan() {
     const juce::ScopedLock sl(state);
     scanner.start();
 }
 
+// A scan is running.
 bool McuLink::scanning() const {
     const juce::ScopedLock sl(state);
     return scanner.active();
 }
 
+// The scan's result, once.
 bool McuLink::takeScan(std::map<std::string, std::string>& types) {
     const juce::ScopedLock sl(state);
     if (!scanDone) return false;
@@ -206,11 +221,13 @@ bool McuLink::takeScan(std::map<std::string, std::string>& types) {
     return true;
 }
 
+// Passes a unit's events on with strip numbers.
 void McuLink::deliver(int unit, const std::vector<LinkEvent>& events) {
     if (onEvent)
         for (auto& e : events) onEvent(unit * snap::mcu::kChannels + e.channel, e);
 }
 
+// MIDI from the DAW.
 void McuLink::handleIncomingMidiMessage(juce::MidiInput* source, const juce::MidiMessage& m) {
     for (int i = 0; i < snap::mcu::kUnits; ++i) {
         if (units[(size_t) i].in.get() != source) continue;

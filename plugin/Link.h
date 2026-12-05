@@ -1,3 +1,4 @@
+// The interface to a mixer.
 #pragma once
 #include <functional>
 #include <map>
@@ -27,6 +28,10 @@ public:
     // For links whose strip ids are given to channels by name (see Show::known).
     virtual void setKnown(const snap::Names&) {}
     virtual bool takeKnown(snap::Names&) { return false; }
+
+    // For links that see plug-ins: their ids by name (see Show::plugins).
+    virtual void setPlugins(const snap::Names&) {}
+    virtual bool takePlugins(snap::Names&) { return false; }
 
     // Channel type scan; only some links offer it.
     // Links that must go and look before a Store: sends, or channels out of view.

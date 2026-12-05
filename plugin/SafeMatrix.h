@@ -1,3 +1,4 @@
+// The matrix window and helpers the views share.
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "Processor.h"
@@ -21,6 +22,10 @@ inline bool hasSends(const std::string& link) {
 inline juce::String sendName(const std::string& link, int index) {
     return (link == "ax" ? "Bus " : "") + juce::String(index + 1);
 }
+// Only the Accessibility link can see plug-ins.
+inline bool hasInserts(const std::string& link) { return link == "ax"; }
+// "Channel EQ", or "Channel EQ 2" for a channel's second one. Call with proc.lock held.
+juce::String pluginName(const snap::Names& plugins, int id);
 // One column per send found. Call with proc.lock held.
 std::vector<snap::Control> matrixColumns(const Processor& proc);
 

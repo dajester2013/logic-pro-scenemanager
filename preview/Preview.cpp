@@ -5,6 +5,7 @@
 
 namespace {
 
+// Made-up scenes and channels.
 void fill(Processor& proc) {
     using snap::Kind;
     const char* names[] = { "Kick", "Snare", "Hat", "Bass", "Gtr L", "Gtr R", "Keys", "Pad",
@@ -37,6 +38,7 @@ void fill(Processor& proc) {
     show.safes.remember(show.strips);
 }
 
+// Saves a picture of a component.
 void snapshot(juce::Component& c, const juce::File& file) {
     file.deleteFile();
     juce::FileOutputStream out(file);
@@ -63,7 +65,24 @@ public:
         const auto args = getCommandLineParameterArray();
         if (args.size() == 2 && args[0] == "--shot") {
             const juce::File folder(args[1].unquoted());
-            snapshot(*editor, folder.getChildFile("editor.png"));
+            {
+                const juce::ScopedLock sl(proc->lock);
+                proc->show.altView = false;
+            }
+            Editor classic(*proc);
+            classic.selectCue(3);
+            snapshot(classic, folder.getChildFile("editor.png"));
+            {
+                const juce::ScopedLock sl(proc->lock);
+                proc->show.altView = true;
+                proc->show.useCues = false;
+                proc->show.lastScene = 3;
+                proc->show.cued = 3;
+                proc->show.scenes[3].locked = true;
+            }
+            proc->selectedScene = 6;
+            Editor other(*proc);
+            snapshot(other, folder.getChildFile("alt.png"));
             SafeWindow safes(*proc, 0, [] {});
             snapshot(safes, folder.getChildFile("safes.png"));
             PortsWindow ports(*proc, [] {});

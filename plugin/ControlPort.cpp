@@ -1,6 +1,8 @@
+// The control MIDI port: CC 80 GO, 81 Previous, 82 fire.
 #include "ControlPort.h"
 #include "Ports.h"
 
+// Creates the port, or opens the chosen one off macOS.
 void ControlPort::open(const juce::String& portName) {
     close();
    #if JUCE_MAC
@@ -14,6 +16,7 @@ void ControlPort::open(const juce::String& portName) {
 
 void ControlPort::close() { in.reset(); }
 
+// Controller presses only.
 void ControlPort::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& m) {
     if (!m.isController() || m.getControllerValue() == 0 || !onCommand) return;
     const int number = m.getControllerNumber();

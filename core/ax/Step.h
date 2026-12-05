@@ -1,3 +1,4 @@
+// Helpers for moving Logic's sliders.
 #pragma once
 #include <cstdio>
 #include <cstdlib>

@@ -1,3 +1,4 @@
+// OSC encoding and decoding.
 #include "Osc.h"
 #include <algorithm>
 #include <cstring>
@@ -11,6 +12,7 @@ void putString(Bytes& out, const std::string& s) {
     out.insert(out.end(), 4 - s.size() % 4, 0);
 }
 
+// A zero-terminated string padded to four bytes.
 bool getString(const std::uint8_t* d, std::size_t size, std::size_t& i, std::string& out) {
     std::size_t end = i;
     while (end < size && d[end] != 0) ++end;
@@ -20,6 +22,7 @@ bool getString(const std::uint8_t* d, std::size_t size, std::size_t& i, std::str
     return true;
 }
 
+// Four bytes, big end first.
 bool getWord(const std::uint8_t* d, std::size_t size, std::size_t& i, std::uint32_t& out) {
     if (i + 4 > size) return false;
     out = ((std::uint32_t) d[i] << 24) | ((std::uint32_t) d[i + 1] << 16)
@@ -28,6 +31,7 @@ bool getWord(const std::uint8_t* d, std::size_t size, std::size_t& i, std::uint3
     return true;
 }
 
+// One message, or each message of a bundle.
 void decodeInto(const std::uint8_t* d, std::size_t size, std::vector<Message>& out, int depth) {
     if (size >= 16 && std::memcmp(d, "#bundle", 8) == 0) {
         std::size_t i = 16;
@@ -71,6 +75,7 @@ void decodeInto(const std::uint8_t* d, std::size_t size, std::vector<Message>& o
 
 } // namespace
 
+// A message with no argument.
 Bytes encode(const std::string& address) {
     Bytes out;
     putString(out, address);
@@ -78,6 +83,7 @@ Bytes encode(const std::string& address) {
     return out;
 }
 
+// A message with one float.
 Bytes encode(const std::string& address, float value) {
     Bytes out;
     putString(out, address);
@@ -88,6 +94,7 @@ Bytes encode(const std::string& address, float value) {
     return out;
 }
 
+// A message with several arguments.
 Bytes encodeList(const std::string& address, const std::vector<Value>& values) {
     Bytes out;
     putString(out, address);
@@ -103,6 +110,7 @@ Bytes encodeList(const std::string& address, const std::vector<Value>& values) {
     return out;
 }
 
+// Every message in a packet.
 std::vector<Message> decode(const std::uint8_t* data, std::size_t size) {
     std::vector<Message> out;
     decodeInto(data, size, out, 0);

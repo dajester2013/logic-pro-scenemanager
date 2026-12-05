@@ -1,3 +1,4 @@
+// The data a show is made of.
 #pragma once
 #include <map>
 #include <set>
@@ -12,6 +13,7 @@ constexpr int kNumKinds = 9;
 
 bool isContinuous(Kind k);
 
+// One control on one channel.
 struct ParamId {
     int strip = 0;               // stable strip id, not mixer position
     Kind kind = Kind::Level;
@@ -59,6 +61,7 @@ struct Filter {
                    const std::vector<Control>& columns);
 };
 
+// A stored mixer state with its name, fade time and recall scope.
 struct Scene {
     int id = 0;
     std::string name, notes;
@@ -68,18 +71,45 @@ struct Scene {
     std::map<int, std::string> names;   // strip names when stored
     // Every send was read when stored, so one that is missing here did not exist yet.
     bool sendsKnown = false;
+    bool locked = false;         // cannot be stored over, edited or deleted
 };
 
+// Preferences of the alternative view's scene list.
+struct Options {
+    bool confirmStore = true, confirmRecall = false;
+    bool autoStore = false;      // store the last recalled scene before recalling another
+    bool autoIncrement = true;   // Next moves on after a recall
+    bool goOnTouch = false;      // clicking a scene recalls it
+};
+
+// Everything saved with the project.
 struct Show {
     std::map<int, std::string> strips;   // id -> current name
     // Ids handed out to channels by name, kept so a channel hidden for a while (in a closed
     // track stack, say) comes back as the same one. Only links that need it fill this.
     Names known;
+    // Plug-ins are told apart by name, and a channel's second of a name from its first.
+    // The id (a bypass value's index) is the n-th entry with that name, shared by channels.
+    Names plugins;
     std::map<std::string, std::string> types;   // channel name -> type
     std::vector<Scene> scenes;           // library
     std::vector<int> cues;               // show list: scene ids, repeats allowed
     Filter safes;                        // global safes
     std::string link = "mcu";            // "ax" (macOS), "mcu" (Mackie) or "ardour" (OSC)
+    // What GO steps through, and `position` and `cued` index: the cue list, or every scene.
+    bool useCues = true;
+    bool altView = true;                 // which editor is showing
+    Options options;
+    int lastScene = 0;                   // id of the scene last recalled
+    std::vector<int> playlist() const;   // scene ids
+    void setUseCues(bool on);            // keeps the pointers on the same scenes
+    // Drag and drop within the playlist: the item at `from` ends up at `to`.
+    bool moveItem(int from, int to);
+    void step(int delta);                // moves Next without recalling
+    void copyContent(int fromScene, int toScene);        // not the name or notes
+    // Writes the mixer's current values of these kinds and channels into those scenes.
+    void update(const std::set<int>& sceneIds, const std::set<Kind>& kinds,
+                const std::set<int>& stripIds, const Values& live);
     int position = -1;                   // last fired cue
     int cued = -1;                       // cue picked for GO, if not simply the following one
     int nextCue() const { return cued >= 0 ? cued : position + 1; }

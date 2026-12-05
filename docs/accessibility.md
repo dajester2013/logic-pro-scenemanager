@@ -12,7 +12,8 @@ reader does.
 
 ## What it recalls
 
-Level, pan, mute, solo, send level and send on/off, for every strip in the Mixer.
+Level, pan, mute, solo, send level, send on/off and plug-in bypass, for every strip in the
+Mixer.
 
 ## What you will see
 
@@ -32,6 +33,10 @@ Level, pan, mute, solo, send level and send on/off, for every strip in the Mixer
 - Channels are matched by full name. Renaming one breaks its link to scenes. Duplicated names
   can only be told apart by their order.
 - Sends are matched by bus, not by slot.
+- Plug-ins are matched by the name on their slot, not by slot position. Two of the same name
+  on one channel are told apart by their order. The instrument on an instrument channel
+  counts as a plug-in. The Snapshots slot is never touched.
+- A plug-in that has been removed is left alone, and so is one added after a scene was stored.
 - A channel the scene has that is no longer in the mixer is left alone.
 - Channel types (for the safe matrix tabs) are worked out from the controls on each strip.
 
@@ -39,7 +44,9 @@ Level, pan, mute, solo, send level and send on/off, for every strip in the Mixer
 
 - It depends on how Logic labels its controls, so a Logic update can break it. Written
   against Logic Pro Creator Studio with its interface in English.
-- Input gain, EQ and plug-ins are not recalled.
+- Plug-in parameters and presets are not recalled, only bypass. Plug-ins are not inserted or
+  removed.
+- Input gain is not recalled.
 - Grouped faders have not been tried.
 - Scenes stored over Mackie or OSC should be stored again.
 

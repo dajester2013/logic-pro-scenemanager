@@ -1,3 +1,4 @@
+// OSC packets.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -8,6 +9,7 @@ namespace snap::osc {
 
 using Bytes = std::vector<std::uint8_t>;
 
+// A decoded message.
 struct Message {
     std::string address;
     bool hasNumber = false, hasText = false;
@@ -17,6 +19,7 @@ struct Message {
     std::vector<Arg> args;          // all of them; the fields above are the first
 };
 
+// One argument to encode.
 struct Value { bool isInt; float number; };
 inline Value i32(int v) { return { true, (float) v }; }
 inline Value f32(double v) { return { false, (float) v }; }

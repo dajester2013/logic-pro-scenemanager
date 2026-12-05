@@ -1,3 +1,4 @@
+// Tests for core/. Each block is independent; main() returns non-zero on failure.
 #include "../core/ax/Step.h"
 #include "../core/osc/Ardour.h"
 #include "../core/mcu/SendSession.h"
@@ -13,6 +14,7 @@ static int failures = 0;
 #define CHECK(x) do { if (!(x)) { ++failures; std::printf("FAIL line %d: %s\n", __LINE__, #x); } } while (0)
 static bool near(double a, double b) { return std::abs(a - b) < 1e-9; }
 
+// All the tests.
 int main() {
     const ParamId level{1, Kind::Level, 0}, mute{1, Kind::Mute, 0}, safe{2, Kind::Level, 0};
     Show show;
@@ -426,6 +428,70 @@ int main() {
         e.tick(0.5);
         e.tick(0.6);
         CHECK((jumps == std::vector<bool>{ false, false }));
+    }
+
+    // The scene list: reordering, stepping, undo, copy, update and what is saved.
+    {
+        Show s;
+        s.strips = { { 0, "A" }, { 1, "B" } };
+        const ParamId a{ 0, Kind::Level, 0 }, b{ 1, Kind::Level, 0 };
+        s.store(1, "one", { { a, 0.1 } });
+        s.store(2, "two", { { a, 0.2 } });
+        s.store(3, "three", { { a, 0.3 } });
+        s.cues = { 3, 1 };
+        s.setUseCues(false);
+        CHECK((s.playlist() == std::vector<int>{ 1, 2, 3 }));
+        Engine engine([](const ParamId&, double) {});
+        engine.live = { { a, 0.9 }, { b, 0.5 } };
+        CHECK(engine.go(s) && s.position == 0 && s.lastScene == 1 && s.nextCue() == 1);
+        CHECK(near(engine.live[a], 0.1));
+        CHECK(engine.canUndo() && engine.undo(s) && near(engine.live[a], 0.9) && s.position == -1);
+        CHECK(!engine.undo(s));
+        engine.go(s);
+        s.step(1);
+        CHECK(s.cued == 2 && s.position == 0);           // Next moves, nothing is recalled
+        s.step(5);
+        CHECK(s.cued == 2);
+        CHECK(s.moveItem(0, 2) && s.position == 2 && s.cued == 1);
+        CHECK((s.playlist() == std::vector<int>{ 2, 3, 1 }));
+        s.setUseCues(true);                              // pointers stay on their scenes
+        CHECK(s.position == 1 && s.cued == 0);
+        s.setUseCues(false);
+        s.options.autoIncrement = false;
+        engine.fire(s, 0);
+        CHECK(s.nextCue() == 0);
+        s.scenes[1].locked = true;                       // "three"
+        s.copyContent(2, 3);
+        CHECK(near(s.scenes[1].values[a], 0.3));
+        s.update({ 1, 3 }, { Kind::Level }, { 1 }, engine.live);
+        CHECK(s.find(1)->values.count(b) == 1 && s.find(3)->values.count(b) == 0);
+        s.deleteScene(2);
+        CHECK(s.position == -1 && s.lastScene == 0);
+        s.altView = true;
+        s.options.autoStore = true;
+        Show copy;
+        CHECK(load(save(s), copy) && copy.altView && !copy.useCues && copy.options.autoStore
+              && !copy.options.autoIncrement && copy.find(3)->locked && !copy.find(1)->locked);
+    }
+
+    // Plug-in bypass: recalled, left alone once the plug-in has gone, and saved.
+    {
+        std::vector<ParamId> sent;
+        Engine engine([&](const ParamId& p, double) { sent.push_back(p); });
+        const ParamId eq{ 0, Kind::InsertBypass, 0 };
+        Show s;
+        s.strips = { { 0, "A" } };
+        s.plugins = { { 0, "Channel EQ" } };
+        s.store(1, "one", { { eq, 1.0 } });
+        engine.live = { { eq, 0.0 } };
+        engine.recall(s.scenes[0], {}, s.strips);
+        CHECK(sent.size() == 1 && near(engine.live[eq], 1.0));
+        engine.gone(eq);
+        sent.clear();
+        engine.recall(s.scenes[0], {}, s.strips);
+        CHECK(sent.empty() && !engine.canUndo() && engine.changes(s.scenes[0], {}, s.strips).empty());
+        Show copy;
+        CHECK(load(save(s), copy) && copy.plugins == s.plugins && copy.scenes[0].values.count(eq) == 1);
     }
 
     std::printf(failures ? "%d failure(s)\n" : "all tests passed\n", failures);

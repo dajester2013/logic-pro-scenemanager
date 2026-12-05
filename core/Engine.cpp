@@ -1,3 +1,4 @@
+// Scene recall: what would change, the crossfade, Undo, and the cue pointers.
 #include "Engine.h"
 #include <algorithm>
 #include <cmath>
@@ -13,6 +14,7 @@ constexpr double kEcho = 1.0 / 500.0;
 // Pan only has 128 positions.
 double echoTolerance(Kind k) { return k == Kind::Pan ? 1.0 / 127.0 : kEcho; }
 
+// True if this value takes the channel out of the mix, which a fade leaves to its end.
 bool silences(Kind k, double v) {
     if (k == Kind::Mute) return v >= 0.5;
     if (k == Kind::InstrumentOn || k == Kind::SendOn) return v < 0.5;
@@ -23,6 +25,7 @@ bool silences(Kind k, double v) {
 
 Engine::Engine(Send s) : send(std::move(s)) {}
 
+// Applies safes, recall scope and channel renames to give what a recall would move.
 std::vector<Engine::Change> Engine::changes(const Scene& scene, const Filter& safes,
                                             const std::map<int, std::string>& current,
                                            bool unchangedToo) const {
@@ -32,6 +35,8 @@ std::vector<Engine::Change> Engine::changes(const Scene& scene, const Filter& sa
         if (safeNow.matches(id) || excludeNow.matches(id)) return;
         auto it = live.find(id);
         const bool known = it != live.end();
+        // A plug-in that has been taken off the channel cannot be switched.
+        if (!known && id.kind == Kind::InsertBypass) return;
         if (known && it->second == target && !unchangedToo) return;
         out.push_back({ id, known, known ? it->second : 0.0, target });
     };
@@ -66,6 +71,7 @@ std::vector<Engine::Change> Engine::changes(const Scene& scene, const Filter& sa
     return out;
 }
 
+// Starts a recall: sends what happens at once and queues the rest for tick().
 void Engine::recall(const Scene& scene, const Filter& safes,
                     const std::map<int, std::string>& current) {
     // A new recall replaces any running fade, starting from where it got to.
@@ -73,7 +79,9 @@ void Engine::recall(const Scene& scene, const Filter& safes,
     elapsed = 0;
     duration = std::max(0.0, scene.fadeSeconds);
     jumping = duration <= 0;
+    before.clear();
     for (auto& [id, known, from, target] : changes(scene, safes, current, resendAll)) {
+        if (known) before[id] = from;
         if (duration > 0 && known && isContinuous(id.kind) && from != target)
             fades[id] = { from, target };
         // Unmute/activate happens at the start so a fade-in is audible;
@@ -86,6 +94,7 @@ void Engine::recall(const Scene& scene, const Filter& safes,
     if (fades.empty()) duration = 0;
 }
 
+// Advances the crossfade.
 void Engine::tick(double seconds) {
     if (fades.empty()) return;
     elapsed += seconds;
@@ -99,6 +108,7 @@ void Engine::tick(double seconds) {
     }
 }
 
+// Takes a report from the mixer, telling a user's change from our own value coming back.
 void Engine::touched(const ParamId& id, double value) {
     // Ignore our own value coming back.
     const double tolerance = echoTolerance(id.kind);
@@ -119,7 +129,27 @@ bool Engine::fading() const { return !fades.empty(); }
 
 void Engine::stop() { fades.clear(); }
 
+// Sends back what the last recall replaced. It can be used once.
+bool Engine::undo(Show& show) {
+    if (before.empty()) return false;
+    fades.clear();
+    duration = 0;
+    jumping = true;
+    for (auto& [id, value] : before) {
+        const auto it = live.find(id);
+        if (resendAll || it == live.end() || it->second != value) set(id, value);
+    }
+    before.clear();
+    show.position = beforePosition;
+    show.cued = beforeCued;
+    show.lastScene = beforeScene;
+    return true;
+}
+
+// Drops everything remembered about a strip id.
 void Engine::forget(int strip) {
+    for (auto it = before.begin(); it != before.end();)
+        it = it->first.strip == strip ? before.erase(it) : std::next(it);
     for (auto it = fades.begin(); it != fades.end();) {
         if (it->first.strip != strip) { ++it; continue; }
         it = fades.erase(it);
@@ -128,20 +158,34 @@ void Engine::forget(int strip) {
         it = it->first.strip == strip ? live.erase(it) : std::next(it);
 }
 
+// Drops one control that is no longer in the mixer.
+void Engine::gone(const ParamId& id) {
+    live.erase(id);
+    fades.erase(id);
+    before.erase(id);
+}
+
 bool Engine::go(Show& show) { return fire(show, show.nextCue()); }
 
 bool Engine::previous(Show& show) { return fire(show, show.position - 1); }
 
+// Recalls the playlist item and moves the pointers, noting where they were for Undo.
 bool Engine::fire(Show& show, int cue) {
-    if (cue < 0 || cue >= (int) show.cues.size()) return false;
-    const Scene* s = show.find(show.cues[cue]);
+    const auto list = show.playlist();
+    if (cue < 0 || cue >= (int) list.size()) return false;
+    const Scene* s = show.find(list[cue]);
     if (!s) return false;
+    beforePosition = show.position;
+    beforeCued = show.cued;
+    beforeScene = show.lastScene;
     show.position = cue;
-    show.cued = -1;
+    show.cued = show.options.autoIncrement ? -1 : cue;
+    show.lastScene = s->id;
     recall(*s, show.safes, show.strips);
     return true;
 }
 
+// Sends one value and takes it as the new state.
 void Engine::set(const ParamId& id, double value) {
     live[id] = value;
     send(id, value);

@@ -7,7 +7,7 @@
 | `core/` | Plain C++17, no JUCE: the show model, crossfade engine and save format |
 | `core/ax/` | The parts of the Accessibility link that can be tested without Logic |
 | `core/mcu/`, `core/osc/` | Mackie Control and OSC protocols |
-| `plugin/` | The JUCE plugin: processor, editor, safe matrix, control MIDI port |
+| `plugin/` | The JUCE plugin: processor, both editor views, safe matrix, control MIDI port |
 | `plugin/ax/`, `plugin/mcu/`, `plugin/osc/` | One link each |
 | `preview/` | The editor on made-up data |
 | `tests/` | Tests for `core/` |
@@ -24,6 +24,23 @@
 - **Processor** (`plugin/Processor.cpp`): owns the show, engine and link, and runs them from
   one timer.
 - **Save format** (`core/Serialize.cpp`): versioned text, stored as the plugin state.
+
+## Editor views
+
+`plugin/AltView` (the scene list, the default) is drawn over `plugin/Editor` (the classic
+view). `Show::playlist()` is what GO steps through: the cue list, or every scene. `position`
+and `cued` index into it.
+
+## Host parameters
+
+Store New, Store, GO, Previous and Next are `TriggerParameter`s (`plugin/Processor.h`). The
+timer acts on each rise and sets the parameter back to off.
+
+## Plug-ins
+
+A bypass value is `ParamId{strip, InsertBypass, id}`, where the id stands for "the n-th
+plug-in of this name on a channel" (`Show::plugins`). The link reports `Gone` when a send or
+plug-in leaves a channel, so a later Store does not keep it.
 
 ## Channel identity
 

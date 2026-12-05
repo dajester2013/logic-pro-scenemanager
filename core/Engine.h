@@ -1,3 +1,4 @@
+// The crossfade engine.
 #pragma once
 #include <functional>
 #include <string>
@@ -32,11 +33,15 @@ public:
     // True while sending a recall that has no fade time.
     bool immediate() const { return jumping; }
     void forget(int strip);   // the strip id now means another channel
+    void gone(const ParamId& id);     // a send or plug-in taken off its channel
     void stop();   // abandon any fade, leaving controls where they are
 
     bool go(Show& show);
     bool previous(Show& show);
     bool fire(Show& show, int cue);
+    // Puts back what the last recall changed, and the pointers.
+    bool canUndo() const { return !before.empty(); }
+    bool undo(Show& show);
 
 private:
     struct Fade { double from, to; };
@@ -46,6 +51,8 @@ private:
     std::map<ParamId, Fade> fades;
     double elapsed = 0, duration = 0;
     bool jumping = false;
+    Values before;                       // what the last recall replaced
+    int beforePosition = -1, beforeCued = -1, beforeScene = 0;
 };
 
 } // namespace snap

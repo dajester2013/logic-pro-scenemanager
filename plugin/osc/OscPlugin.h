@@ -1,3 +1,4 @@
+// Per-DAW OSC set-up.
 #pragma once
 #include <memory>
 #include <string>
@@ -17,6 +18,7 @@ public:
     virtual std::unique_ptr<snap::osc::Driver> createDriver(snap::osc::Driver::Send send) = 0;
 };
 
+// One entry in the list of DAWs.
 struct OscPluginInfo {
     std::string id;                              // saved with the show
     const char* label;

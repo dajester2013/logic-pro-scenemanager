@@ -1,3 +1,4 @@
+// Mackie Control protocol.
 #pragma once
 #include <cstdint>
 #include <functional>

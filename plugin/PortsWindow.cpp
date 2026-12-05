@@ -1,3 +1,4 @@
+// Choosing MIDI ports (not used on macOS).
 #include "PortsWindow.h"
 
 namespace {
@@ -100,6 +101,7 @@ private:
 
 } // namespace
 
+// Shows the window.
 PortsWindow::PortsWindow(Processor& p, std::function<void()> onClose)
     : DocumentWindow("MIDI Ports",
                      juce::LookAndFeel::getDefaultLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId),
@@ -112,6 +114,7 @@ PortsWindow::PortsWindow(Processor& p, std::function<void()> onClose)
     setVisible(true);
 }
 
+// Closed after the click has finished.
 void PortsWindow::closeButtonPressed() {
     setVisible(false);
     juce::MessageManager::callAsync(close);

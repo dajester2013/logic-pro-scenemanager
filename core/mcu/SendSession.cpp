@@ -1,3 +1,4 @@
+// Reading and writing sends over Mackie, one selected channel at a time.
 #include "SendSession.h"
 #include <algorithm>
 #include <cmath>
@@ -12,12 +13,14 @@ constexpr double kAfterPan = 0.05, kAfterSelect = 0.12, kAfterSend = 0.08,
 
 SendSession::SendSession(Output out) : output(std::move(out)) {}
 
+// Queues channels to read.
 void SendSession::read(const std::vector<int>& channels) {
     isRead = true;
     queue = channels;
     begin();
 }
 
+// Queues levels to write.
 void SendSession::write(const Levels& levels) {
     isRead = false;
     wanted = levels;
@@ -26,6 +29,7 @@ void SendSession::write(const Levels& levels) {
     begin();
 }
 
+// Switches the surface to its Sends view.
 void SendSession::begin() {
     at = 0;
     missed = 0;
@@ -33,11 +37,13 @@ void SendSession::begin() {
     step = queue.empty() ? -1 : 0;
 }
 
+// Presses a button on one unit.
 void SendSession::press(int unit, int note) {
     output(unit, { 0x90, (std::uint8_t) note, 127 });
     output(unit, { 0x90, (std::uint8_t) note, 0 });
 }
 
+// Watches the surface's answers.
 void SendSession::receive(int unit, const std::uint8_t* d, std::size_t size) {
     if (size < 3) return;
     // Select lights are followed on every unit, whether or not a session is running.
@@ -57,6 +63,7 @@ void SendSession::receive(int unit, const std::uint8_t* d, std::size_t size) {
             display[pos] = (char) d[i];
 }
 
+// Advances the session and returns what was read.
 std::vector<SendSession::Reading> SendSession::tick(double seconds) {
     std::vector<Reading> out;
     if (step < 0 || (wait -= seconds) > 0) return out;

@@ -1,4 +1,6 @@
+// The plugin window.
 #pragma once
+#include "AltView.h"
 #include "PortsWindow.h"
 #include "SafeMatrix.h"
 
@@ -30,6 +32,7 @@ private:
     void showPreview();
     void openMatrix(int sceneId);
     void openPorts();
+    void setAlt(bool on);
 
     Processor& proc;
     juce::LookAndFeel_V4 look;
@@ -44,10 +47,12 @@ private:
     juce::TableListBox table;
     juce::GroupComponent sceneGroup, safeGroup{ {}, "Global safes" };
     juce::Slider fade{juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight};
-    juce::ToggleButton recall[5];
+    juce::ToggleButton recall[6];
     juce::Label liveBox, nextBox;
     std::unique_ptr<SafeWindow> matrix;
     juce::TextButton fadeAll{"Apply to all"};
     juce::TextButton portsButton{"MIDI Ports..."};   // not shown on macOS
     std::unique_ptr<PortsWindow> portsWindow;
+    juce::TextButton altButton{"Scene list"};
+    std::unique_ptr<AltView> alt;
 };

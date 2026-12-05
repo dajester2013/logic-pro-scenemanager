@@ -40,29 +40,55 @@ Then, in Logic:
 - Each scene has a **fade** time. With 0 s the faders jump; otherwise they move over that time,
   as do pan and send levels. Unmuting happens at the start of a fade, muting at the end.
 - **Apply to all** gives every scene the selected scene's fade time.
-- **Recall** ticks choose what a scene moves; **Channels left out of this scene** does it per channel.
+- **Recall** ticks choose what a scene moves (**Inserts** is plug-in bypass); **Channels left out of this scene** does it per channel.
 - **Open safe matrix**: ticked cells are never recalled. Drag to paint; click a channel or column
   heading for the whole line.
 - **Preview changes** lists what firing the selected scene would move.
 - **Show Lock** blocks editing; GO and Previous still work.
+- **From a controller:** the plugin has five parameters that Logic can assign MIDI to
+  (Controller Assignments, Learn): **Store New**, **Store**, **GO**, **Previous** and **Next**.
+  Each press acts once. **Previous** and **Next** only move the Next pointer; they recall
+  nothing and have no buttons on screen. **Store** overwrites the scene selected in the plugin
+  window, or the last recalled one if none is selected or the window is closed. Show Lock and
+  scene locks block it. Controller presses are never asked to confirm.
 - MIDI into the `Snapshots Control` port: CC 80 GO, CC 81 Previous, CC 82 fire cue number
   (the value).
 - Only one instance connects.
 
 The show (scenes, cues, safes) is saved in the plugin's state, so it travels with the project.
 
+## Scene list view
+
+This is the default view, working like a desk's scene manager. **Classic view** (top right)
+switches to the older one, and **Scene list** switches back. It shows **All scenes** or the **Cue list**, and GO steps
+through whichever is showing. Drag rows to reorder.
+
+- Clicking a scene selects it (highlighted) and makes it Next (tagged). Editing acts on the
+  selected one; GO, on the right, recalls Next. Badges also show the last recalled scene, crossfade time, recall
+  filter and lock.
+- **Store** overwrites the selected scene, **Store New** adds one (to the cue list too, if that
+  is showing). **Delete** always asks.
+- **Apply to all** gives every unlocked scene the selected scene's crossfade time.
+- **Undo GO** puts back what the last recall changed.
+- **Lock scene** protects it; **Copy** and **Paste** copy contents and filter, not name or notes.
+- **Recall filter**, **Copy filter to** and **Global safes** control what recalls move.
+- **Update scenes** writes the mixer's current values, for chosen parameters and channels, into
+  several scenes.
+- **Options:** confirm before Store or GO, Auto Store, Auto Increment, GO on touch.
+
 ## Status
 
 Checked against a running Logic, with the link driven from a test program: reading every
-channel (including those in a closed track stack), writing level, pan and solo, switching and
+channel (including those in a closed track stack), writing level, pan, solo and plug-in
+bypass, switching and
 restoring the Mixer view, and clearing a multiple selection.
 
 Not yet checked in Logic: the installed plugin end to end, timed fades, writing mute and sends
 through the plugin, the typed jump as built into the plugin, off-screen channels, grouped
 faders, duplicated channel names. The Windows build has not been compiled since the
-Accessibility work.
+Accessibility work. The scene list view and the five parameters have not been tried in Logic.
 
-Not done: insert bypass, plug-in parameters, instrument on/off, input gain, point cues,
+Not done: plug-in parameters and presets, input gain, point cues,
 multiple named shows.
 
 ## Development

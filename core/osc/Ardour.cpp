@@ -1,3 +1,4 @@
+// Ardour's OSC messages.
 #include "Ardour.h"
 #include <algorithm>
 #include <iterator>
@@ -18,6 +19,7 @@ double clamp(double v) { return std::min(1.0, std::max(0.0, v)); }
 
 Ardour::Ardour(Send s) : send(std::move(s)) {}
 
+// Asks Ardour to report this surface's strips.
 void Ardour::hello() {
     // Port 0: reply to wherever this came from.
     send(encodeList("/set_surface", { i32(0), i32(kStripTypes), i32(kFeedback), i32(kFaderMode),
@@ -25,6 +27,7 @@ void Ardour::hello() {
     send(encode("/strip/list"));
 }
 
+// Reconnects after silence and polls sends.
 std::vector<Ardour::Event> Ardour::tick(double seconds) {
     // The heartbeat stops if Ardour closes or restarts; introduce ourselves again.
     if ((silent += seconds) >= kHelloAfter) {
@@ -44,6 +47,7 @@ std::vector<Ardour::Event> Ardour::tick(double seconds) {
 
 void Ardour::ask(int ssid) { send(encodeList("/strip/sends", { i32(ssid) })); }
 
+// Asks for every strip's sends.
 void Ardour::refresh() {
     awaiting.clear();
     readTime = 0;
@@ -54,6 +58,7 @@ void Ardour::refresh() {
         }
 }
 
+// Writes one control.
 void Ardour::set(const ParamId& p, double value) {
     const double v = clamp(value);
     values[p] = v;
@@ -75,6 +80,7 @@ void Ardour::set(const ParamId& p, double value) {
     else if (p.kind == Kind::Solo) send(encodeList("/strip/solo", { ssid, i32(on) }));
 }
 
+// Records a value and adds its event.
 void Ardour::emit(std::vector<Event>& out, int strip, LinkEvent::Type type, double value, int index) {
     using Type = LinkEvent::Type;
     const Kind kind = type == Type::Level ? Kind::Level : type == Type::Pan ? Kind::Pan
@@ -84,6 +90,7 @@ void Ardour::emit(std::vector<Event>& out, int strip, LinkEvent::Type type, doub
     out.push_back({ strip, { type, strip, value, {}, index } });
 }
 
+// Records a strip name.
 void Ardour::name(std::vector<Event>& out, int strip, const std::string& text) {
     const bool empty = text.empty() || text == " ";
     if (empty) names.erase(strip);
@@ -91,6 +98,7 @@ void Ardour::name(std::vector<Event>& out, int strip, const std::string& text) {
     out.push_back({ strip, { LinkEvent::Type::Name, strip, 0, empty ? std::string() : text } });
 }
 
+// Decodes Ardour's messages.
 std::vector<Ardour::Event> Ardour::receive(const std::uint8_t* data, std::size_t size) {
     using Type = LinkEvent::Type;
     std::vector<Event> out;
@@ -145,6 +153,7 @@ std::vector<Ardour::Event> Ardour::receive(const std::uint8_t* data, std::size_t
     return out;
 }
 
+// Everything known, to replay.
 std::vector<Ardour::Event> Ardour::snapshot() const {
     using Type = LinkEvent::Type;
     std::vector<Event> out;

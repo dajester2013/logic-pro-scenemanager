@@ -1,3 +1,4 @@
+// The plugin: owns the show, engine and link and drives them from one timer.
 #include "Processor.h"
 #include "Editor.h"
 #if JUCE_MAC
@@ -11,6 +12,7 @@ namespace {
 std::atomic<bool> linkTaken { false };   // one connected instance per host process
 }
 
+// Adds the parameters and, for the first instance, connects.
 Processor::Processor()
     : AudioProcessor(BusesProperties().withInput("In", juce::AudioChannelSet::stereo())
                                       .withOutput("Out", juce::AudioChannelSet::stereo())),
@@ -20,12 +22,17 @@ Processor::Processor()
           else link->send(p, v);
       })
 {
+    addParameter(storeNewButton = new TriggerParameter("storeNew", "Store New"));
+    addParameter(storeButton = new TriggerParameter("store", "Store"));
+    addParameter(goButton = new TriggerParameter("go", "GO"));
+    addParameter(previousButton = new TriggerParameter("previous", "Previous"));
+    addParameter(nextButton = new TriggerParameter("next", "Next"));
     control.onCommand = [this](ControlPort::Command command, int value) {
         const juce::ScopedLock sl(lock);
         if (scanning() || storing()) return;
-        if (command == ControlPort::Command::Go) engine.go(show);
-        else if (command == ControlPort::Command::Previous) engine.previous(show);
-        else engine.fire(show, value - 1);
+        if (command == ControlPort::Command::Go) go();
+        else if (command == ControlPort::Command::Previous) fire(show.position - 1);
+        else fire(value - 1);
     };
    #if JUCE_MAC
     show.link = "ax";
@@ -36,6 +43,7 @@ Processor::Processor()
     reopenPorts();
 }
 
+// Stops the timer and link before what they use goes.
 Processor::~Processor() {
     stopTimer();
     control.close();
@@ -43,6 +51,7 @@ Processor::~Processor() {
     if (owner) linkTaken = false;
 }
 
+// Reopens the control port and link.
 void Processor::reopenPorts() {
     std::string kind, controlName;
     {
@@ -54,6 +63,7 @@ void Processor::reopenPorts() {
     selectLink(kind);
 }
 
+// Replaces the link, forgetting what the old one reported.
 void Processor::selectLink(const std::string& wantedKind) {
    #if JUCE_MAC
     // On macOS the mixer is reached through Accessibility only; Mackie and OSC are off.
@@ -70,7 +80,7 @@ void Processor::selectLink(const std::string& wantedKind) {
         engine.live.clear();
         // What the plugin believes may be a moment old: a recall checks every value.
         engine.resendAll = kind == "ax";
-        pending = -1;
+        pending = fireAfter = -1;
         old = std::move(link);
         show.link = kind;
         show.strips.clear();
@@ -85,6 +95,7 @@ void Processor::selectLink(const std::string& wantedKind) {
         {
             const juce::ScopedLock sl(lock);
             next->setKnown(show.known);
+            next->setPlugins(show.plugins);
         }
        #else
         std::unique_ptr<Link> next;
@@ -109,6 +120,7 @@ void Processor::selectLink(const std::string& wantedKind) {
     startTimer(20);
 }
 
+// Takes names and values from the link.
 void Processor::received(int strip, const snap::LinkEvent& e) {
     const juce::ScopedLock sl(lock);
     if (scanning()) return;     // the surface is showing a filtered view
@@ -135,16 +147,22 @@ void Processor::received(int strip, const snap::LinkEvent& e) {
         replay = true;
         return;
     }
+    if (e.type == Type::Gone) {
+        engine.gone({ strip, (snap::Kind) (int) e.value, e.index });
+        return;
+    }
     const auto kind = e.type == Type::Level ? snap::Kind::Level
                     : e.type == Type::Pan ? snap::Kind::Pan
                     : e.type == Type::Send ? snap::Kind::Send
                     : e.type == Type::SendOn ? snap::Kind::SendOn
+                    : e.type == Type::Bypass ? snap::Kind::InsertBypass
                     : e.type == Type::Mute ? snap::Kind::Mute : snap::Kind::Solo;
     if (show.strips.count(strip)) engine.touched({ strip, kind, e.index }, e.value);
 }
 
 bool Processor::scanning() const { return link != nullptr && link->scanning(); }
 
+// Channel type scan, for links that need one.
 void Processor::startScan() {
     const juce::ScopedLock sl(lock);
     if (link == nullptr || !link->canScan()) return;
@@ -152,24 +170,64 @@ void Processor::startScan() {
     link->startScan();
 }
 
+// Store (scene id) or Store New (0).
 void Processor::store(int sceneId) {
     const juce::ScopedLock sl(lock);
     // With no mixer data this would wipe the scene.
     if (engine.live.empty() || storing() || (link != nullptr && link->sendsBusy())) return;
     if (link != nullptr && !link->status().empty()) return;      // what we have is old
+    if (const auto* s = show.find(sceneId); s != nullptr && s->locked) return;
+    startReading(sceneId);
+}
+
+// Update scenes, after a fresh reading.
+void Processor::updateScenes(std::set<int> scenes, std::set<snap::Kind> kinds, std::set<int> strips) {
+    if (engine.live.empty() || storing() || (link != nullptr && link->sendsBusy())) return;
+    if (link != nullptr && !link->status().empty()) return;
+    updateIds = std::move(scenes);
+    updateKinds = std::move(kinds);
+    updateStrips = std::move(strips);
+    startReading(-2);
+}
+
+// Asks the link to look at the mixer; capture() follows.
+void Processor::startReading(int what) {
     engine.stop();
     if (link == nullptr || !link->canReadSends()) {
-        capture(sceneId);
+        capture(what);
         return;
     }
     std::vector<int> strips;
     for (auto& entry : show.strips) strips.push_back(entry.first);
-    pending = sceneId;
+    pending = what;
     link->readSends(strips);
 }
 
+// Recalls, storing the last scene first if Auto Store is on.
+void Processor::fire(int index) {
+    if (scanning() || storing()) return;
+    const auto list = show.playlist();
+    if (index < 0 || index >= (int) list.size()) return;
+    // Recalling the last scene again is how changes are thrown away, so that one is not stored.
+    const auto* last = show.find(show.lastScene);
+    if (show.options.autoStore && !show.locked && last != nullptr && !last->locked
+        && list[(size_t) index] != show.lastScene) {
+        store(show.lastScene);
+        if (storing()) {
+            fireAfter = index;
+            return;
+        }
+    }
+    engine.fire(show, index);
+}
+
+// Writes the reading into the show.
 void Processor::capture(int sceneId) {
     const bool read = link != nullptr && link->canReadSends() && !link->sendsNotFound();
+    if (sceneId == -2) {
+        show.update(updateIds, updateKinds, updateStrips, engine.live);
+        return;
+    }
     if (sceneId != 0) {
         for (auto& s : show.scenes)
             if (s.id == sceneId) {
@@ -182,16 +240,18 @@ void Processor::capture(int sceneId) {
     for (auto& s : show.scenes) id = juce::jmax(id, s.id + 1);
     show.store(id, "Scene " + std::to_string(id), engine.live);
     show.scenes.back().sendsKnown = read;
-    show.addCue(id);
-    storedCue = (int) show.cues.size() - 1;
+    if (show.useCues) show.addCue(id);
+    storedCue = (int) show.playlist().size() - 1;
 }
 
+// The show, for the host to save.
 void Processor::getStateInformation(juce::MemoryBlock& dest) {
     const juce::ScopedLock sl(lock);
     const auto s = snap::save(show);
     dest.replaceAll(s.data(), s.size());
 }
 
+// Loads a saved show without moving the mixer.
 void Processor::setStateInformation(const void* data, int size) {
     snap::Show loaded;
     bool portsChanged = false;
@@ -200,7 +260,7 @@ void Processor::setStateInformation(const void* data, int size) {
     {
         const juce::ScopedLock sl(lock);
         engine.stop();
-        pending = -1;
+        pending = fireAfter = -1;
         const auto current = show.strips;
         const auto kind = show.link;
         const auto wanted = loaded.link;
@@ -211,7 +271,10 @@ void Processor::setStateInformation(const void* data, int size) {
         show = loaded;
         show.strips = current;      // what the mixer shows now, not what was saved
         show.link = kind;
-        if (link != nullptr) link->setKnown(show.known);
+        if (link != nullptr) {
+            link->setPlugins(show.plugins);
+            link->setKnown(show.known);
+        }
        #if JUCE_MAC
         if (kind == "ax") return;
        #endif
@@ -222,6 +285,29 @@ void Processor::setStateInformation(const void* data, int size) {
     else selectLink(loaded.link);
 }
 
+// Store New, Store and GO are the editor's buttons; Previous and Next only move the Next
+// pointer. Store writes the scene picked in the editor, or the last recalled one when
+// nothing is picked. Show Lock blocks both stores.
+void Processor::handleTriggers() {
+    auto pressed = [](TriggerParameter* p) {
+        if (!p->takePress()) return false;
+        p->setValueNotifyingHost(0.0f);      // off again, so the next press is a rise
+        return true;
+    };
+    const bool storeNew = pressed(storeNewButton), overwrite = pressed(storeButton);
+    if (pressed(previousButton)) show.step(-1);
+    if (pressed(nextButton)) show.step(1);
+    if (pressed(goButton)) go();
+    if (show.locked) return;
+    if (storeNew) store(0);
+    else if (overwrite) {
+        const int picked = selectedScene;
+        const int id = picked != 0 ? picked : show.lastScene;
+        if (show.find(id) != nullptr) store(id);
+    }
+}
+
+// Every 20 ms: link events, button parameters, fades and pending stores.
 void Processor::hiResTimerCallback() {
     const auto now = juce::Time::getMillisecondCounterHiRes();
     const double seconds = last > 0 ? (now - last) / 1000.0 : 0.0;
@@ -229,15 +315,20 @@ void Processor::hiResTimerCallback() {
     // `link` only changes while this timer is stopped.
     if (link != nullptr) link->tick(seconds);     // takes `lock` itself, through onEvent
     const juce::ScopedLock sl(lock);
+    handleTriggers();
     engine.tick(seconds);
     if (link == nullptr) return;
     snap::Names ids;
     if (link->takeKnown(ids)) show.known = ids;
+    if (link->takePlugins(ids)) show.plugins = ids;
     std::map<std::string, std::string> seen;
     if (link->takeTypes(seen)) show.types = seen;
-    if (pending >= 0 && !link->sendsBusy()) {   // the readings arrived in link->tick
-        if (link->status().empty()) capture(pending);
+    if (storing() && !link->sendsBusy()) {      // the readings arrived in link->tick
+        const bool ok = link->status().empty();
+        if (ok) capture(pending);
         pending = -1;
+        if (ok && fireAfter >= 0) engine.fire(show, fireAfter);
+        fireAfter = -1;
     }
     std::map<std::string, std::string> types;
     if (link->takeScan(types)) {

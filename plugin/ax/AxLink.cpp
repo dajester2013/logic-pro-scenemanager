@@ -1,3 +1,4 @@
+// Logic's mixer through macOS Accessibility.
 #include "AxLink.h"
 #include <libproc.h>
 #include <cmath>
@@ -63,6 +64,20 @@ bool read(AXUIElementRef e, Kind kind, double& out) {
 
 bool isSlider(Kind k) { return k == Kind::Level || k == Kind::Pan || k == Kind::Send; }
 
+// How a control's value is reported.
+LinkEvent::Type typeOf(Kind k) {
+    switch (k) {
+        case Kind::Level: return LinkEvent::Type::Level;
+        case Kind::Pan: return LinkEvent::Type::Pan;
+        case Kind::Send: return LinkEvent::Type::Send;
+        case Kind::SendOn: return LinkEvent::Type::SendOn;
+        case Kind::InsertBypass: return LinkEvent::Type::Bypass;
+        case Kind::Mute: return LinkEvent::Type::Mute;
+        default: return LinkEvent::Type::Solo;
+    }
+}
+
+// The process id of Logic, or 0.
 int logicProcess() {
     pid_t pids[4096];
     const int count = proc_listallpids(pids, sizeof(pids));
@@ -91,6 +106,7 @@ void largestMixer(AXUIElementRef e, int depth, AXUIElementRef& best, size_t& siz
         for (auto k : kids) largestMixer(k, depth + 1, best, size);
 }
 
+// A tab or filter button that is on.
 bool checked(AXUIElementRef e) {
     double v = 0;
     return Value(e, kAXValueAttribute).number(v) && v >= 0.5;
@@ -121,6 +137,7 @@ AxLink::AxLink() : juce::Thread("Snapshots mixer") {}
 
 AxLink::~AxLink() { stopThread(5000); }
 
+// Asks for permission if needed and starts the thread.
 bool AxLink::open() {
     // Shows macOS's permission request if we do not have it yet.
     const void* keys[] = { kAXTrustedCheckOptionPrompt };
@@ -135,6 +152,7 @@ bool AxLink::open() {
 
 void AxLink::send(const ParamId& p, double value) { want(p, value, false); }
 
+// Queues a value; a newer one for the same control replaces it.
 void AxLink::want(const ParamId& p, double value, bool jump) {
     const juce::ScopedLock sl(state);
     wanted[p] = { value, jump };
@@ -142,6 +160,7 @@ void AxLink::want(const ParamId& p, double value, bool jump) {
     notify();
 }
 
+// Delivers queued events on the processor's timer.
 void AxLink::tick(double) {
     std::vector<std::pair<int, LinkEvent>> arrived;
     {
@@ -153,19 +172,14 @@ void AxLink::tick(double) {
         for (auto& e : arrived) onEvent(e.first, e.second);
 }
 
+// Reports everything known again.
 void AxLink::resync() {
     const juce::ScopedLock sl(state);
     for (auto& [strip, name] : names) report(strip, { LinkEvent::Type::Name, strip, 0, name });
-    for (auto& [p, v] : values) {
-        const auto type = p.kind == Kind::Level ? LinkEvent::Type::Level
-                        : p.kind == Kind::Pan ? LinkEvent::Type::Pan
-                        : p.kind == Kind::Send ? LinkEvent::Type::Send
-                        : p.kind == Kind::SendOn ? LinkEvent::Type::SendOn
-                        : p.kind == Kind::Mute ? LinkEvent::Type::Mute : LinkEvent::Type::Solo;
-        report(p.strip, { type, p.strip, v, {}, p.index });
-    }
+    for (auto& [p, v] : values) report(p.strip, { typeOf(p.kind), p.strip, v, {}, p.index });
 }
 
+// A Store: reads the whole mixer afresh.
 void AxLink::readSends(const std::vector<int>&) {
     const juce::ScopedLock sl(state);
     wanted.clear();              // a Store takes the mixer as it stands
@@ -173,16 +187,19 @@ void AxLink::readSends(const std::vector<int>&) {
     notify();
 }
 
+// True until that reading has been delivered.
 bool AxLink::sendsBusy() const {
     const juce::ScopedLock sl(state);
     return scanWanted || (!events.empty() && storeReading);
 }
 
+// Why Logic cannot be reached, or empty.
 std::string AxLink::status() const {
     const juce::ScopedLock sl(state);
     return problem;
 }
 
+// Channel types, when they change.
 bool AxLink::takeTypes(std::map<std::string, std::string>& out) {
     const juce::ScopedLock sl(state);
     if (!typesChanged) return false;
@@ -191,6 +208,7 @@ bool AxLink::takeTypes(std::map<std::string, std::string>& out) {
     return true;
 }
 
+// Strip ids from a loaded project.
 void AxLink::setKnown(const snap::Names& saved) {
     const juce::ScopedLock sl(state);
     if (saved == known) return;
@@ -205,6 +223,7 @@ void AxLink::setKnown(const snap::Names& saved) {
     notify();
 }
 
+// Strip ids, when new ones were given.
 bool AxLink::takeKnown(snap::Names& out) {
     const juce::ScopedLock sl(state);
     if (!knownChanged) return false;
@@ -227,6 +246,41 @@ int AxLink::idFor(const std::string& name, int occurrence) {
     return next;
 }
 
+// Plug-in ids from a loaded project.
+void AxLink::setPlugins(const snap::Names& saved) {
+    const juce::ScopedLock sl(state);
+    if (saved == plugins) return;
+    // What was read under other ids is dropped; setKnown() or the next scan reads again.
+    for (auto it = values.begin(); it != values.end();)
+        it = it->first.kind == Kind::InsertBypass ? values.erase(it) : std::next(it);
+    plugins = saved;
+    scanWanted = true;
+    notify();
+}
+
+// Plug-in ids, when new ones were given.
+bool AxLink::takePlugins(snap::Names& out) {
+    const juce::ScopedLock sl(state);
+    if (!pluginsChanged) return false;
+    pluginsChanged = false;
+    out = plugins;
+    return true;
+}
+
+// The id of the n-th plug-in of a name on a channel.
+int AxLink::pluginId(const std::string& name, int occurrence) {
+    const juce::ScopedLock sl(state);
+    int seen = 0, next = 0;
+    for (auto& [id, n] : plugins) {
+        if (n == name && seen++ == occurrence) return id;
+        next = id + 1;
+    }
+    plugins[next] = name;
+    pluginsChanged = true;
+    return next;
+}
+
+// The strips in the mixer now.
 std::vector<std::string> AxLink::stripNames() const {
     std::vector<std::string> out;
     if (mixer.ref == nullptr) return out;
@@ -235,11 +289,13 @@ std::vector<std::string> AxLink::stripNames() const {
     return out;
 }
 
+// Queues an event for tick().
 void AxLink::report(int strip, const LinkEvent& e) {
     const juce::ScopedLock sl(state);
     events.push_back({ strip, e });
 }
 
+// Finds the Mixer's view tabs and filter buttons.
 AxLink::Header AxLink::header() const {
     Header out;
     if (mixer.ref == nullptr) return out;
@@ -257,6 +313,7 @@ AxLink::Header AxLink::header() const {
     return out;
 }
 
+// All tab chosen and no filter off.
 bool AxLink::showingAll() const {
     const auto now = header();
     // Without the tabs there is no telling, and nothing to switch.
@@ -274,6 +331,7 @@ void AxLink::settle() {
     }
 }
 
+// Switches to that, remembering what was there.
 void AxLink::showAll() {
     if (!findMixer() || showingAll()) return;
     const auto now = header();
@@ -294,6 +352,7 @@ void AxLink::showAll() {
     findMixer();
 }
 
+// Puts the user's view back.
 void AxLink::restoreView() {
     if (!switched) return;
     switched = false;
@@ -370,6 +429,7 @@ void AxLink::typeLevel(const Control& c, long long raw) {
     select(was.ref != nullptr ? was.ref : other);
 }
 
+// The thread's loop; see docs/architecture.md.
 void AxLink::run() {
     juce::uint32 scanned = 0, checked = 0;
     while (!threadShouldExit()) {
@@ -414,6 +474,7 @@ void AxLink::run() {
     restoreView();
 }
 
+// Finds Logic and its Mixer, or sets the status.
 bool AxLink::findMixer() {
     auto fail = [this](const char* why) {
         mixer = Element();
@@ -446,6 +507,7 @@ bool AxLink::findMixer() {
     return true;
 }
 
+// Reads every strip and queues what changed.
 void AxLink::scan() {
     if (!findMixer()) {
         const juce::ScopedLock sl(state);
@@ -487,6 +549,11 @@ void AxLink::scan() {
     {
         const juce::ScopedLock sl(state);
         asked = scanWanted;
+        // Sends and plug-ins taken off a channel that was just read.
+        for (auto& [p, v] : values)
+            if ((p.kind == Kind::Send || p.kind == Kind::SendOn || p.kind == Kind::InsertBypass)
+                && found.count(p.strip) && !now.count(p))
+                events.push_back({ p.strip, { LinkEvent::Type::Gone, p.strip, (double) (int) p.kind, {}, p.index } });
         if (!full) {          // what is hidden is still there, as last seen
             found.insert(names.begin(), names.end());
             now.insert(values.begin(), values.end());
@@ -503,12 +570,7 @@ void AxLink::scan() {
             const auto old = values.find(p);
             // Everything is reported after a rename, and for a Store.
             if (!renamed && !asked && old != values.end() && old->second == v) continue;
-            const auto type = p.kind == Kind::Level ? LinkEvent::Type::Level
-                            : p.kind == Kind::Pan ? LinkEvent::Type::Pan
-                            : p.kind == Kind::Send ? LinkEvent::Type::Send
-                            : p.kind == Kind::SendOn ? LinkEvent::Type::SendOn
-                            : p.kind == Kind::Mute ? LinkEvent::Type::Mute : LinkEvent::Type::Solo;
-            events.push_back({ p.strip, { type, p.strip, v, {}, p.index } });
+            events.push_back({ p.strip, { typeOf(p.kind), p.strip, v, {}, p.index } });
         }
         values = now;
         if (types != foundTypes) {
@@ -520,6 +582,7 @@ void AxLink::scan() {
     }
 }
 
+// Finds one strip's controls and works out its type.
 void AxLink::readStrip(int strip, AXUIElementRef e, std::map<int, std::string>& found,
                        std::map<std::string, std::string>& foundTypes) {
     const auto name = description(e).toStdString();
@@ -538,6 +601,7 @@ void AxLink::readStrip(int strip, AXUIElementRef e, std::map<int, std::string>& 
     };
 
     bool record = false, midi = false, bounce = false, dim = false;
+    std::map<std::string, int> loaded;          // plug-ins of each name so far
     const Value children(e, kAXChildrenAttribute);
     AXUIElementRef sendBox = nullptr;           // the group before a send's knob
     for (auto k : children.elements()) {
@@ -556,6 +620,19 @@ void AxLink::readStrip(int strip, AXUIElementRef e, std::map<int, std::string>& 
                 for (auto b : boxed.elements())
                     if (description(b) == "bypass") add(Kind::SendOn, bus - 1, b);
             }
+        }
+        // A loaded plug-in is a group named after it, with bypass and open buttons. We
+        // never switch ourselves off.
+        else if (r == "AXGroup" && d.isNotEmpty() && d != "Snapshots") {
+            AXUIElementRef bypass = nullptr;
+            bool opens = false;
+            const Value parts(k, kAXChildrenAttribute);
+            for (auto part : parts.elements()) {
+                if (description(part) == "bypass") bypass = part;
+                opens = opens || description(part) == "open";
+            }
+            if (bypass != nullptr && opens)
+                add(Kind::InsertBypass, pluginId(d.toStdString(), loaded[d.toStdString()]++), bypass);
         }
         record = record || d == "record";
         midi = midi || d == "MIDI plug-in";
@@ -638,10 +715,7 @@ void AxLink::write() {
                                               : after;
             values[p] = v;
             if (taken)
-                events.push_back({ p.strip, { p.kind == Kind::Level ? LinkEvent::Type::Level
-                                              : p.kind == Kind::Pan ? LinkEvent::Type::Pan
-                                                                    : LinkEvent::Type::Send,
-                                              p.strip, v, {}, p.index } });
+                events.push_back({ p.strip, { typeOf(p.kind), p.strip, v, {}, p.index } });
         }
     }
 }

@@ -1,5 +1,16 @@
+// The safe and recall filter matrix.
 #include "SafeMatrix.h"
 
+// See SafeMatrix.h.
+juce::String pluginName(const snap::Names& plugins, int id) {
+    const auto found = plugins.find(id);
+    if (found == plugins.end()) return "Plug-in";
+    int nth = 1;
+    for (auto& [other, name] : plugins) nth += other < id && name == found->second;
+    return utf8(found->second) + (nth > 1 ? " " + juce::String(nth) : juce::String());
+}
+
+// See SafeMatrix.h.
 std::vector<snap::Control> matrixColumns(const Processor& proc) {
     using snap::Kind;
     std::vector<snap::Control> columns{ { Kind::Level, 0 }, { Kind::Pan, 0 } };
@@ -17,6 +28,14 @@ std::vector<snap::Control> matrixColumns(const Processor& proc) {
             columns.push_back({ Kind::Send, i });
     columns.push_back({ Kind::Mute, 0 });
     columns.push_back({ Kind::Solo, 0 });
+    std::set<int> inserts;                      // a column per plug-in in use
+    auto find = [&](const snap::Values& values) {
+        for (auto& entry : values)
+            if (entry.first.kind == Kind::InsertBypass) inserts.insert(entry.first.index);
+    };
+    find(proc.engine.live);
+    for (auto& s : proc.show.scenes) find(s.values);
+    for (int i : inserts) columns.push_back({ Kind::InsertBypass, i });
     return columns;
 }
 
@@ -24,7 +43,10 @@ namespace {
 
 constexpr int kRow = 28, kName = 140, kType = 90, kLeft = kName + kType, kCol = 84;
 
-juce::String columnName(const snap::Control& c, const std::string& link) {
+// A column's heading.
+juce::String columnName(const snap::Control& c, const snap::Show& show) {
+    const auto& link = show.link;
+    if (c.kind == snap::Kind::InsertBypass) return pluginName(show.plugins, c.index);
     if (c.kind == snap::Kind::Level) return "Level";
     if (c.kind == snap::Kind::Pan) return "Pan";
     if (c.kind == snap::Kind::Send)
@@ -74,6 +96,7 @@ struct State {
     }
 };
 
+// One tick box.
 void drawBox(juce::Graphics& g, juce::Rectangle<float> box, bool on, juce::Colour outline) {
     if (on) {
         g.setColour(colours::safe);
@@ -90,6 +113,7 @@ void drawBox(juce::Graphics& g, juce::Rectangle<float> box, bool on, juce::Colou
     }
 }
 
+// True if every column of the channel is ticked.
 bool wholeRow(const snap::Filter& f, int strip, const std::vector<snap::Control>& columns) {
     for (auto& c : columns)
         if (!f.matches({ strip, c.kind, c.index })) return false;
@@ -189,7 +213,7 @@ public:
         g.drawText("Channel", 10, 0, kName, getHeight(), juce::Justification::centredLeft);
         g.drawText("Type", kName, 0, kType, getHeight(), juce::Justification::centredLeft);
         for (int c = 0; c <= (int) columns.size(); ++c)
-            g.drawText(c == (int) columns.size() ? juce::String("All") : columnName(columns[(size_t) c], state.proc.show.link),
+            g.drawText(c == (int) columns.size() ? juce::String("All") : columnName(columns[(size_t) c], state.proc.show),
                        kLeft + c * kCol, 0, kCol, getHeight(), juce::Justification::centred);
     }
 
@@ -339,6 +363,7 @@ private:
 
 } // namespace
 
+// Shows the matrix on top of the host's windows.
 SafeWindow::SafeWindow(Processor& p, int sceneId, std::function<void()> onClose)
     : DocumentWindow(sceneId == 0 ? "Global Safes" : "Left out of this scene",
                      juce::LookAndFeel::getDefaultLookAndFeel().findColour(juce::ResizableWindow::backgroundColourId),
@@ -352,6 +377,7 @@ SafeWindow::SafeWindow(Processor& p, int sceneId, std::function<void()> onClose)
     setVisible(true);
 }
 
+// Closed after the click has finished.
 void SafeWindow::closeButtonPressed() {
     setVisible(false);
     juce::MessageManager::callAsync(close);
