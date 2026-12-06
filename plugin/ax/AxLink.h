@@ -50,8 +50,8 @@ private:
     void run() override;
     // The Mixer's All tab with its type filters on lists every channel, stacks included.
     // Store and recall switch to it, and put the user's view back afterwards.
-    struct Header { Element all, tab; std::vector<Element> off; };
-    Header header() const;       // `all`: the All tab; `tab`: the chosen one; `off`: filters off
+    struct Header { Element all, tab, faders; std::vector<Element> off; };
+    Header header() const;       // `all`: the All tab; `tab`: the chosen one; `off`: filters off; `faders`: Sends on Faders
     bool showingAll() const;
     void showAll();
     void restoreView();

@@ -28,6 +28,8 @@ Mixer, and the project tempo.
 - **The view changes briefly.** For Store and recall the Mixer is switched to **All** with
   every type filter on, so channels in closed track stacks are included. Your view is put
   back afterwards.
+- **Sends on Faders is switched off** if it is on (the power button in the Mixer toolbar), as
+  the faders then show send levels, and switched back on afterwards.
 - **The selection is reduced to one channel** before writing, because Logic moves selected
   channels together. The others are not reselected.
 - **0 s recall:** a long volume move is made by typing into the dB box under the fader, so it

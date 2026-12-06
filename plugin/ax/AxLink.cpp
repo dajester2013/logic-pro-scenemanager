@@ -122,6 +122,21 @@ AXUIElementRef tempoIn(AXUIElementRef e, int depth) {
     return nullptr;
 }
 
+// The Mixer toolbar's Sends on Faders power button. Logic labels it "Snap", so it is told
+// by its help text. While it is on the faders show send levels, not volumes.
+AXUIElementRef sendsOnFadersIn(AXUIElementRef e, int depth) {
+    const auto r = role(e);
+    if (r == "AXLayoutArea") return nullptr;
+    if (r == "AXCheckBox" && Value(e, kAXHelpAttribute).text().startsWith("Sends on Faders"))
+        return (AXUIElementRef) CFRetain(e);
+    if (depth < 4) {
+        const Value children(e, kAXChildrenAttribute);
+        for (auto k : children.elements())
+            if (auto found = sendsOnFadersIn(k, depth + 1)) return found;
+    }
+    return nullptr;
+}
+
 // A tab or filter button that is on.
 bool checked(AXUIElementRef e) {
     double v = 0;
@@ -332,6 +347,10 @@ AxLink::Header AxLink::header() const {
     }
     for (auto f : filters)
         if (!checked(f)) out.off.push_back(Element(f));
+    if (auto faders = sendsOnFadersIn((AXUIElementRef) parent.ref, 0)) {
+        out.faders = Element(faders);
+        CFRelease(faders);
+    }
     for (auto e : held) CFRelease(e);
     return out;
 }
@@ -340,7 +359,8 @@ AxLink::Header AxLink::header() const {
 bool AxLink::showingAll() const {
     const auto now = header();
     // Without the tabs there is no telling, and nothing to switch.
-    return now.all.ref == nullptr || (checked(now.all.ref) && now.off.empty());
+    const bool faders = now.faders.ref != nullptr && checked(now.faders.ref);
+    return !faders && (now.all.ref == nullptr || (checked(now.all.ref) && now.off.empty()));
 }
 
 // Waits for Logic to finish redrawing the strips.
@@ -358,9 +378,18 @@ void AxLink::settle() {
 void AxLink::showAll() {
     if (!findMixer() || showingAll()) return;
     const auto now = header();
-    if (!switched) before = now;
+    if (!switched) {
+        before = now;
+        before.faders = Element();       // set below, if we turn it off
+    }
     switched = true;
-    if (!checked(now.all.ref)) {
+    // Sends on Faders off, so that the faders are the volumes.
+    if (now.faders.ref != nullptr && checked(now.faders.ref)) {
+        before.faders = now.faders;
+        AXUIElementPerformAction(now.faders.ref, kAXPressAction);
+        settle();
+    }
+    if (now.all.ref != nullptr && !checked(now.all.ref)) {
         AXUIElementPerformAction(now.all.ref, kAXPressAction);
         settle();
     }
@@ -379,6 +408,9 @@ void AxLink::showAll() {
 void AxLink::restoreView() {
     if (!switched) return;
     switched = false;
+    // Only set when we turned it off.
+    if (before.faders.ref != nullptr && !checked(before.faders.ref))
+        AXUIElementPerformAction(before.faders.ref, kAXPressAction);
     for (auto& f : before.off)
         if (checked(f.ref)) AXUIElementPerformAction(f.ref, kAXPressAction);
     if (before.tab.ref != nullptr && !checked(before.tab.ref))
@@ -597,6 +629,11 @@ void AxLink::scan() {
         return;
     }
     readTempo();
+    // With Sends on Faders on, the faders do not show volumes: wait for it to be switched off.
+    if (const auto now = header(); now.faders.ref != nullptr && checked(now.faders.ref)) {
+        wait(50);
+        return;
+    }
     controls.clear();
     std::map<int, std::string> found;
     std::map<std::string, std::string> foundTypes;
