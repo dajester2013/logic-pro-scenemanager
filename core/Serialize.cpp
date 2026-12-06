@@ -54,6 +54,7 @@ std::string save(const Show& show) {
           << std::quoted(s.name) << ' ' << std::quoted(s.notes) << '\n';
         if (s.sendsKnown) o << "sendsknown\n";
         if (s.locked) o << "scenelocked\n";
+        if (s.tempo > 0) o << "tempo " << s.tempo << '\n';
         writeFilter(o, "exclude", s.exclude);
         for (auto& [id, name] : s.names) o << "name " << id << ' ' << std::quoted(name) << '\n';
         for (auto& [p, v] : s.values) { o << "value "; writeParam(o, p); o << ' ' << v << '\n'; }
@@ -106,6 +107,8 @@ bool load(const std::string& text, Show& out) {
         } else if (tag == "scenelocked") {
             if (show.scenes.empty()) return false;
             show.scenes.back().locked = true;
+        } else if (tag == "tempo") {
+            if (show.scenes.empty() || !(i >> show.scenes.back().tempo)) return false;
         } else if (tag == "view") {
             if (!(i >> show.altView >> show.useCues >> show.lastScene)) return false;
         } else if (tag == "options") {

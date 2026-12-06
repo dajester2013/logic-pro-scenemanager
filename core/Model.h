@@ -8,12 +8,13 @@
 namespace snap {
 
 // Continuous parameters crossfade; switched ones flip at the start or end of a fade.
-enum class Kind { Level, Pan, Send, PluginParam, Mute, Solo, InsertBypass, InstrumentOn, SendOn };
-constexpr int kNumKinds = 9;
+enum class Kind { Level, Pan, Send, PluginParam, Mute, Solo, InsertBypass, InstrumentOn, SendOn, Tempo };
+constexpr int kNumKinds = 10;
 
 bool isContinuous(Kind k);
 
-// One control on one channel.
+// The project tempo belongs to no channel. Its value is in BPM, not normalised.
+// One control on one channel, or the tempo.
 struct ParamId {
     int strip = 0;               // stable strip id, not mixer position
     Kind kind = Kind::Level;
@@ -24,6 +25,9 @@ struct ParamId {
 using Values = std::map<ParamId, double>;   // normalised 0..1
 
 using Names = std::map<int, std::string>;   // strip id -> channel name
+
+const ParamId kTempo{ -1, Kind::Tempo, 0 };
+constexpr double kMinTempo = 5.0, kMaxTempo = 990.0;   // what Logic accepts
 
 // Where the channel recorded as `id` is now. A name that is unique both then and now is
 // followed to its new position; a duplicated name only counts if it has not moved.
@@ -66,6 +70,7 @@ struct Scene {
     int id = 0;
     std::string name, notes;
     double fadeSeconds = 0.0;
+    double tempo = 0.0;          // BPM; 0 leaves the tempo alone
     Filter exclude;              // recall scope: what this scene leaves alone
     Values values;
     std::map<int, std::string> names;   // strip names when stored

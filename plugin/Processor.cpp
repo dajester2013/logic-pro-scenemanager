@@ -78,6 +78,7 @@ void Processor::selectLink(const std::string& wantedKind) {
         const juce::ScopedLock sl(lock);
         engine.stop();
         engine.live.clear();
+        engine.tempo = 0;
         // What the plugin believes may be a moment old: a recall checks every value.
         engine.resendAll = kind == "ax";
         pending = fireAfter = -1;
@@ -125,6 +126,10 @@ void Processor::received(int strip, const snap::LinkEvent& e) {
     const juce::ScopedLock sl(lock);
     if (scanning()) return;     // the surface is showing a filtered view
     using Type = snap::LinkEvent::Type;
+    if (e.type == Type::Tempo) {
+        engine.tempo = e.value;
+        return;
+    }
     if (e.type == Type::Name) {
         auto it = slots.find(strip);
         // A blank slot that was already blank is no news. Treating it as news replays
@@ -226,12 +231,16 @@ void Processor::capture(int sceneId) {
     const bool read = link != nullptr && link->canReadSends() && !link->sendsNotFound();
     if (sceneId == -2) {
         show.update(updateIds, updateKinds, updateStrips, engine.live);
+        if (updateKinds.count(snap::Kind::Tempo) && engine.tempo > 0)
+            for (auto& s : show.scenes)
+                if (updateIds.count(s.id) && !s.locked) s.tempo = engine.tempo;
         return;
     }
     if (sceneId != 0) {
         for (auto& s : show.scenes)
             if (s.id == sceneId) {
                 show.capture(s, engine.live);
+                if (engine.tempo > 0) s.tempo = engine.tempo;   // else keep what it had
                 s.sendsKnown = read;
             }
         return;
@@ -240,6 +249,7 @@ void Processor::capture(int sceneId) {
     for (auto& s : show.scenes) id = juce::jmax(id, s.id + 1);
     show.store(id, "Scene " + std::to_string(id), engine.live);
     show.scenes.back().sendsKnown = read;
+    show.scenes.back().tempo = engine.tempo;
     if (show.useCues) show.addCue(id);
     storedCue = (int) show.playlist().size() - 1;
 }

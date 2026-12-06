@@ -28,6 +28,7 @@ void fill(Processor& proc) {
         show.scenes.back().fadeSeconds = fades[i];
         show.addCue(i + 1);
     }
+    for (int i = 1; i < 9; ++i) show.scenes[i].tempo = i < 4 ? 78 : i < 7 ? 96.5 : 120;
     show.scenes[3].notes = "Watch BV 2. Keys come down under the vocal.";
     show.scenes[3].exclude.kinds = { Kind::Mute, Kind::Solo };
     show.scenes[3].values[{ 6, Kind::Level, 0 }] = 0.4;

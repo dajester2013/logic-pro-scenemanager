@@ -25,6 +25,13 @@
   one timer.
 - **Save format** (`core/Serialize.cpp`): versioned text, stored as the plugin state.
 
+## Tempo
+
+`Scene::tempo` is in BPM, 0 for none, and kept apart from `values`. The engine holds the
+project's tempo (`Engine::tempo`) and sends a change as `kTempo`, which is a `ParamId` on no
+channel so that recall filters apply to it. `AxLink` reads and steps the control bar's tempo
+slider apart from its mixer work. `core/TapTempo.h` averages taps.
+
 ## Editor views
 
 `plugin/AltView` (the scene list, the default) is drawn over `plugin/Editor` (the classic

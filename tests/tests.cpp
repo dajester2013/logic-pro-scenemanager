@@ -1,4 +1,5 @@
 // Tests for core/. Each block is independent; main() returns non-zero on failure.
+#include "../core/TapTempo.h"
 #include "../core/ax/Step.h"
 #include "../core/osc/Ardour.h"
 #include "../core/mcu/SendSession.h"
@@ -492,6 +493,44 @@ int main() {
         CHECK(sent.empty() && !engine.canUndo() && engine.changes(s.scenes[0], {}, s.strips).empty());
         Show copy;
         CHECK(load(save(s), copy) && copy.plugins == s.plugins && copy.scenes[0].values.count(eq) == 1);
+    }
+
+    // Tempo: recalled at once, undone, filtered out, left alone when blank, and saved.
+    {
+        std::vector<std::pair<ParamId, double>> sent;
+        Engine engine([&](const ParamId& p, double v) { sent.push_back({ p, v }); });
+        Show s;
+        s.store(1, "one", {});
+        s.scenes[0].tempo = 96.5;
+        s.scenes[0].fadeSeconds = 5;
+        engine.tempo = 78;
+        engine.recall(s.scenes[0], {}, {});
+        CHECK(sent.size() == 1 && sent[0].first.kind == Kind::Tempo && near(sent[0].second, 96.5));
+        CHECK(engine.canUndo() && engine.undo(s) && near(engine.tempo, 78) && near(sent.back().second, 78));
+        sent.clear();
+        s.scenes[0].exclude.kinds.insert(Kind::Tempo);
+        engine.recall(s.scenes[0], {}, {});
+        s.scenes[0].exclude.kinds.clear();
+        engine.tempo = 0;                       // not seen: nothing to put back, so not set
+        engine.recall(s.scenes[0], {}, {});
+        engine.tempo = 78;
+        s.scenes[0].tempo = 0;
+        engine.recall(s.scenes[0], {}, {});
+        CHECK(sent.empty() && !engine.canUndo());
+        engine.setTempo(100.4);
+        CHECK(near(engine.tempo, 100) && sent.size() == 1 && near(sent[0].second, 100));
+        s.scenes[0].tempo = 96.5;
+        Show copy;
+        CHECK(load(save(s), copy) && near(copy.scenes[0].tempo, 96.5));
+    }
+
+    {
+        snap::TapTempo taps;
+        CHECK(near(taps.tap(0.0), 0.0));
+        CHECK(near(taps.tap(0.5), 120.0));
+        CHECK(near(taps.tap(1.0), 120.0));
+        CHECK(near(taps.tap(5.0), 0.0));        // a pause starts again
+        CHECK(near(taps.tap(5.75), 80.0));
     }
 
     std::printf(failures ? "%d failure(s)\n" : "all tests passed\n", failures);

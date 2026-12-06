@@ -7,10 +7,21 @@ namespace {
 const juce::Colour kSelected{0xff3d6478}, kNext{0xff2e9e5b}, kLast{0xff6bb3ff};
 
 struct KindName { snap::Kind kind; const char* label; };
-const KindName kindNames[6] = { { snap::Kind::Level, "Level" }, { snap::Kind::Pan, "Pan" },
+const KindName kindNames[] = { { snap::Kind::Level, "Level" }, { snap::Kind::Pan, "Pan" },
                                 { snap::Kind::Send, "Sends" }, { snap::Kind::Mute, "Mute" },
                                 { snap::Kind::Solo, "Solo" },
-                                { snap::Kind::InsertBypass, "Inserts" } };
+                                { snap::Kind::InsertBypass, "Inserts" },
+                                { snap::Kind::Tempo, "Tempo" } };
+constexpr int kKindCount = (int) std::size(kindNames);
+
+// Only Logic's link knows the tempo.
+bool hasTempo(const std::string& link) { return link == "ax"; }
+
+// As few decimals as say it.
+juce::String tempoText(double bpm) {
+    if (bpm <= 0) return {};
+    return juce::String(bpm, 2).trimCharactersAtEnd("0").trimCharactersAtEnd(".");
+}
 
 } // namespace
 
@@ -57,7 +68,7 @@ public:
         for (auto& s : proc.show.scenes)
             if (!s.locked) add(scenes, s.id, utf8(s.name), false);
         for (auto& [id, channel] : proc.show.strips) add(channels, id, utf8(channel), true);
-        for (int i = 0; i < 6; ++i) add(what, i, kindNames[i].label, kindNames[i].kind == snap::Kind::Level);
+        for (int i = 0; i < kKindCount; ++i) add(what, i, kindNames[i].label, kindNames[i].kind == snap::Kind::Level);
         for (auto* column : { &scenes, &what, &channels }) {
             column->view.setViewedComponent(&column->body, false);
             addAndMakeVisible(column->view);
@@ -68,7 +79,7 @@ public:
             std::set<snap::Kind> picked;
             for (auto& t : scenes.ticks) if (t->getToggleState()) ids.insert((int) t->getProperties()["id"]);
             for (auto& t : channels.ticks) if (t->getToggleState()) strips.insert((int) t->getProperties()["id"]);
-            for (int i = 0; i < 6; ++i)
+            for (int i = 0; i < kKindCount; ++i)
                 if (what.ticks[(size_t) i]->getToggleState()) picked.insert(kindNames[i].kind);
             if (picked.count(snap::Kind::Send)) picked.insert(snap::Kind::SendOn);
             {
@@ -131,7 +142,7 @@ private:
 // Builds the controls and wires up their actions.
 AltView::AltView(Processor& p, std::function<void(int)> openMatrix, std::function<void()> back)
     : proc(p), matrix(std::move(openMatrix)), classic(std::move(back)) {
-    for (auto* c : std::initializer_list<juce::Component*>{ &list, &allTab, &cueTab, &options, &lockShow,
+    for (auto* c : std::initializer_list<juce::Component*>{ &tempoLabel, &tempo, &tap, &list, &allTab, &cueTab, &options, &lockShow,
              &classicButton, &status, &fadeLabel, &fade, &name, &notes, &goButton, &undo, &storeButton,
              &storeNew, &eraseButton, &lockScene, &copy, &pasteButton, &filter, &copyFilter, &update,
              &addCue, &removeCue, &clearCues, &safes, &fadeAll })
@@ -192,13 +203,42 @@ AltView::AltView(Processor& p, std::function<void(int)> openMatrix, std::functio
         for (auto& s : proc.show.scenes)
             if (!s.locked) s.fadeSeconds = seconds;
     };
+    tempo.setTextToShowWhenEmpty("unchanged", juce::Colours::grey);
+    tempo.setInputRestrictions(6, "0123456789.");
+    auto typed = [this] {
+        const double bpm = tempo.getText().getDoubleValue();
+        if (tempo.getText().isNotEmpty() && (bpm < snap::kMinTempo || bpm > snap::kMaxTempo)) return;
+        edit([bpm](snap::Scene& s) { s.tempo = bpm; });
+    };
+    // Taken when the typing is done, so that a half-typed number is never recalled.
+    tempo.onReturnKey = [this, typed] { typed(); tempo.giveAwayKeyboardFocus(); };
+    tempo.onFocusLost = typed;
+    tempo.onEscapeKey = [this] {
+        {
+            const juce::ScopedLock sl(proc.lock);
+            const auto* s = selected();
+            tempo.setText(s ? tempoText(s->tempo) : juce::String(), false);
+        }
+        tempo.giveAwayKeyboardFocus();
+    };
+    tap.setTriggeredOnMouseDown(true);
+    tap.onClick = [this] {
+        const double bpm = taps.tap(juce::Time::getMillisecondCounterHiRes() / 1000.0);
+        if (bpm <= 0) return;
+        {
+            // The project's tempo, not the scene's: Store is what records it.
+            const juce::ScopedLock sl(proc.lock);
+            if (!proc.storing()) proc.engine.setTempo(bpm);
+        }
+        timerCallback();
+    };
     name.setTextToShowWhenEmpty("Scene name", juce::Colours::grey);
     name.onTextChange = [this] { edit([this](snap::Scene& s) { s.name = name.getText().toStdString(); }); };
     notes.setTextToShowWhenEmpty("Notes", juce::Colours::grey);
     notes.setMultiLine(true);
     notes.setReturnKeyStartsNewLine(true);
     notes.onTextChange = [this] { edit([this](snap::Scene& s) { s.notes = notes.getText().toStdString(); }); };
-    for (int i = 0; i < 6; ++i) {
+    for (int i = 0; i < kKindCount; ++i) {
         addAndMakeVisible(kinds[i]);
         kinds[i].setButtonText(kindNames[i].label);
         kinds[i].onClick = [this, i] {
@@ -317,6 +357,10 @@ void AltView::resized() {
     fadeAll.setBounds(fadeRow.removeFromRight(100));
     fadeRow.removeFromRight(8);
     fade.setBounds(fadeRow);
+    auto tempoRow = row(28);
+    tempoLabel.setBounds(tempoRow.removeFromLeft(76));
+    tap.setBounds(tempoRow.removeFromRight(168));
+    tempo.setBounds(tempoRow.removeFromLeft(110));
     name.setBounds(row(28));
 
     // The buttons keep their place at the bottom; the notes take what is left.
@@ -324,7 +368,7 @@ void AltView::resized() {
     notes.setBounds(side.withTrimmedBottom(8));
     side = bottom;
     auto ticks = row(26);
-    for (auto& k : kinds) k.setBounds(ticks.removeFromLeft(ticks.getWidth() > 90 ? 70 : ticks.getWidth()));
+    for (auto& k : kinds) k.setBounds(ticks.removeFromLeft(420 / kKindCount));
     auto recall = row(64);
     undo.setBounds(recall.removeFromRight(130));
     recall.removeFromRight(8);
@@ -371,6 +415,7 @@ void AltView::paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool) {
     if (!s->exclude.kinds.empty() || !s->exclude.strips.empty() || !s->exclude.params.empty())
         badge("FILTER", juce::Colours::violet);
     if (s->fadeSeconds > 0) badge(juce::String(s->fadeSeconds, 1) + " s", juce::Colours::white);
+    if (s->tempo > 0) badge(tempoText(s->tempo) + " BPM", juce::Colours::white);
     if (s->id == proc.show.lastScene) badge("LAST", kLast);
     if (isNext) badge("NEXT", juce::Colour(0xff6fe39b));
 }
@@ -407,6 +452,8 @@ void AltView::select(int row) {
     const auto ids = proc.show.playlist();
     if (row < 0 || row >= (int) ids.size()) return;
     selectedRow = row;
+    // Leaving the tempo box first, so what was typed goes to the scene it was typed for.
+    tempo.giveAwayKeyboardFocus();
     selectedId = ids[(size_t) row];
     proc.selectedScene = selectedId;
     // Leaving the text boxes, so they show the newly picked scene.
@@ -604,12 +651,19 @@ void AltView::timerCallback() {
         if (!name.hasKeyboardFocus(true)) name.setText(s ? utf8(s->name) : juce::String(), false);
         if (!notes.hasKeyboardFocus(true)) notes.setText(s ? utf8(s->notes) : juce::String(), false);
         if (!fade.isMouseButtonDown(true)) fade.setValue(s ? s->fadeSeconds : 0.0, juce::dontSendNotification);
+        if (!tempo.hasKeyboardFocus(true)) tempo.setText(s ? tempoText(s->tempo) : juce::String(), false);
+        tempo.setReadOnly(!open);
+        // Works whatever is locked, as it leaves the show alone. Shows the live tempo.
+        tap.setEnabled(!proc.storing() && proc.engine.tempo > 0);
+        tap.setButtonText(proc.engine.tempo > 0 ? "Tap tempo (" + tempoText(proc.engine.tempo) + ")"
+                                                : juce::String("Tap tempo"));
         name.setReadOnly(!open);
         notes.setReadOnly(!open);
         fade.setEnabled(open);
         fadeAll.setEnabled(editable && s != nullptr);
-        for (int i = 0; i < 6; ++i) {
-            const bool available = (kindNames[i].kind != snap::Kind::Send || hasSends(show.link))
+        for (int i = 0; i < kKindCount; ++i) {
+            const bool available = (kindNames[i].kind != snap::Kind::Tempo || hasTempo(show.link))
+                && (kindNames[i].kind != snap::Kind::Send || hasSends(show.link))
                 && (kindNames[i].kind != snap::Kind::InsertBypass || hasInserts(show.link));
             kinds[i].setToggleState(s != nullptr && available && !s->exclude.kinds.count(kindNames[i].kind),
                                     juce::dontSendNotification);

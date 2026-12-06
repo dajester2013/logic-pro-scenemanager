@@ -92,6 +92,15 @@ void Engine::recall(const Scene& scene, const Filter& safes,
             set(id, target);
     }
     if (fades.empty()) duration = 0;
+
+    // The tempo changes at once, whatever the fade time.
+    beforeTempo = 0;
+    if (scene.tempo > 0 && tempo > 0 && (resendAll || scene.tempo != tempo)
+        && !safes.matches(kTempo) && !scene.exclude.matches(kTempo)) {
+        beforeTempo = tempo;
+        tempo = scene.tempo;
+        send(kTempo, tempo);
+    }
 }
 
 // Advances the crossfade.
@@ -106,6 +115,13 @@ void Engine::tick(double seconds) {
     if (t >= 1.0) {
         fades.clear();
     }
+}
+
+// Whole BPM, which is all Logic takes.
+void Engine::setTempo(double bpm) {
+    if (tempo <= 0) return;
+    tempo = std::round(std::max(kMinTempo, std::min(kMaxTempo, bpm)));
+    send(kTempo, tempo);
 }
 
 // Takes a report from the mixer, telling a user's change from our own value coming back.
@@ -131,7 +147,7 @@ void Engine::stop() { fades.clear(); }
 
 // Sends back what the last recall replaced. It can be used once.
 bool Engine::undo(Show& show) {
-    if (before.empty()) return false;
+    if (!canUndo()) return false;
     fades.clear();
     duration = 0;
     jumping = true;
@@ -140,6 +156,11 @@ bool Engine::undo(Show& show) {
         if (resendAll || it == live.end() || it->second != value) set(id, value);
     }
     before.clear();
+    if (beforeTempo > 0) {
+        tempo = beforeTempo;
+        send(kTempo, tempo);
+        beforeTempo = 0;
+    }
     show.position = beforePosition;
     show.cued = beforeCued;
     show.lastScene = beforeScene;

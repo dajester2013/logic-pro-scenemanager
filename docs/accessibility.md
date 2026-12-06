@@ -13,7 +13,15 @@ reader does.
 ## What it recalls
 
 Level, pan, mute, solo, send level, send on/off and plug-in bypass, for every strip in the
-Mixer.
+Mixer, and the project tempo.
+
+## Tempo
+
+- Read from and set on the tempo display in the control bar of Logic's window, so the
+  control bar has to show it. No clicking or screen access is involved.
+- **Logic gets whole BPM.** The display can only be stepped, so 96.5 is set as 97.
+- It is set at once on GO, whatever the crossfade time.
+- Projects with tempo changes have not been tried: what Logic edits then is untested.
 
 ## What you will see
 

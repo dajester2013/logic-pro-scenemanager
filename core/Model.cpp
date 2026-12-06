@@ -274,6 +274,7 @@ void Show::copyContent(int fromScene, int toScene) {
             s.names = copy.names;
             s.exclude = copy.exclude;
             s.sendsKnown = copy.sendsKnown;
+            s.tempo = copy.tempo;
         }
 }
 

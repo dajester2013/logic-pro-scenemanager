@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="628" viewBox="0 0 1280 628" font-family="Helvetica, Arial, sans-serif">
+<rect width="1280" height="628" fill="#323e44"/>
+<rect x="12" y="12" width="110" height="30" rx="5" fill="#4a6a7a" stroke="#8e989b" stroke-width="1"/>
+<text x="67.0" y="32.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">All scenes</text>
+<rect x="122" y="12" width="110" height="30" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="177.0" y="32.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Cue list</text>
+<text x="936" y="32" font-size="13" fill="#fff" text-anchor="end" font-weight="bold">Connected, 19 channels</text>
+<rect x="950" y="12" width="96" height="30" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="998.0" y="32.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Options...</text>
+<rect x="1054" y="12" width="96" height="30" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="1102.0" y="32.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Show Lock</text>
+<rect x="1158" y="12" width="110" height="30" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="1213.0" y="32.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Classic view</text>
+<rect x="12" y="52" width="824" height="526" rx="0" fill="#263238" stroke="#4a565c" stroke-width="1"/>
+<text x="25" y="75" font-size="16" fill="#fff" text-anchor="start" font-weight="bold">Pre-show</text>
+<text x="25" y="109" font-size="16" fill="#fff" text-anchor="start" font-weight="bold">Welcome</text>
+<rect x="772" y="94" width="52" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="798.0" y="107" font-size="11" fill="#ffb347" text-anchor="middle" font-weight="bold">92 BPM</text>
+<rect x="723" y="94" width="45" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="745.5" y="107" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2.0 s</text>
+<text x="25" y="143" font-size="16" fill="#fff" text-anchor="start" font-weight="bold">Opening song</text>
+<rect x="765" y="128" width="59" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="794.5" y="141" font-size="11" fill="#ffb347" text-anchor="middle" font-weight="bold">124 BPM</text>
+<rect x="716" y="128" width="45" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="738.5" y="141" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1.5 s</text>
+<rect x="674" y="128" width="38" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="693.0" y="141" font-size="11" fill="#6bb3ff" text-anchor="middle" font-weight="bold">LAST</text>
+<rect x="13" y="155" width="822" height="32" rx="0" fill="#3d6478" stroke="none" stroke-width="1"/>
+<text x="25" y="177" font-size="16" fill="#fff" text-anchor="start" font-weight="bold">Verse (down)</text>
+<rect x="772" y="162" width="52" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="798.0" y="175" font-size="11" fill="#ffb347" text-anchor="middle" font-weight="bold">78 BPM</text>
+<rect x="716" y="162" width="52" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="742.0" y="175" font-size="11" fill="#e58be5" text-anchor="middle" font-weight="bold">FILTER</text>
+<rect x="667" y="162" width="45" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="689.5" y="175" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">4.0 s</text>
+<rect x="625" y="162" width="38" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="644.0" y="175" font-size="11" fill="#6fe39b" text-anchor="middle" font-weight="bold">NEXT</text>
+<text x="25" y="211" font-size="16" fill="#fff" text-anchor="start" font-weight="bold">Big chorus</text>
+<rect x="765" y="196" width="59" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="794.5" y="209" font-size="11" fill="#ffb347" text-anchor="middle" font-weight="bold">124 BPM</text>
+<rect x="716" y="196" width="45" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="738.5" y="209" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">0.5 s</text>
+<text x="25" y="245" font-size="16" fill="#fff" text-anchor="start" font-weight="bold">Spoken word</text>
+<rect x="779" y="230" width="45" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="801.5" y="243" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">3.0 s</text>
+<text x="25" y="279" font-size="16" fill="#fff" text-anchor="start" font-weight="bold">Announcements</text>
+<rect x="779" y="264" width="45" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="801.5" y="277" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">2.0 s</text>
+<text x="25" y="313" font-size="16" fill="#fff" text-anchor="start" font-weight="bold">Closer</text>
+<rect x="772" y="298" width="52" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="798.0" y="311" font-size="11" fill="#ffb347" text-anchor="middle" font-weight="bold">96 BPM</text>
+<rect x="723" y="298" width="45" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="745.5" y="311" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">1.0 s</text>
+<text x="25" y="347" font-size="16" fill="#fff" text-anchor="start" font-weight="bold">Walk-out</text>
+<rect x="765" y="332" width="59" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="794.5" y="345" font-size="11" fill="#ffb347" text-anchor="middle" font-weight="bold">110 BPM</text>
+<rect x="716" y="332" width="45" height="18" rx="3" fill="#181f22" stroke="none" stroke-width="1"/>
+<text x="738.5" y="345" font-size="11" fill="#fff" text-anchor="middle" font-weight="bold">6.0 s</text>
+<rect x="12" y="586" width="140" height="28" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="82.0" y="605.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Add to cue list</text>
+<rect x="696" y="586" width="140" height="28" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="766.0" y="605.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Global safes...</text>
+<text x="853" y="70" font-size="14" fill="#fff" text-anchor="start" font-weight="bold">Crossfade</text>
+<rect x="933" y="63" width="108" height="4" rx="2" fill="#1b2226" stroke="none" stroke-width="1"/>
+<circle cx="990" cy="65" r="6" fill="#42a2c8"/>
+<rect x="1052" y="52" width="96" height="26" rx="2" fill="none" stroke="#8e989b" stroke-width="1"/>
+<text x="1100" y="70" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">4.0 s</text>
+<rect x="1168" y="52" width="100" height="26" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="1218.0" y="70.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Apply to all</text>
+<rect x="844" y="84" width="428" height="48" rx="6" fill="none" stroke="#ffb347" stroke-width="2"/>
+<text x="853" y="113" font-size="14" fill="#fff" text-anchor="start" font-weight="bold">Tempo</text>
+<rect x="933" y="94" width="110" height="30" rx="2" fill="#263238" stroke="#8e989b" stroke-width="1"/>
+<text x="988" y="115" font-size="18" fill="#fff" text-anchor="middle" font-weight="bold">78.0</text>
+<text x="1051" y="113" font-size="13" fill="#c5ced1" text-anchor="start">BPM</text>
+<rect x="1100" y="94" width="168" height="30" rx="5" fill="#4a6a7a" stroke="#8e989b" stroke-width="1"/>
+<text x="1184.0" y="114.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Tap tempo</text>
+<rect x="848" y="140" width="420" height="28" rx="2" fill="none" stroke="#8e989b" stroke-width="1"/>
+<text x="853" y="159" font-size="14" fill="#fff" text-anchor="start">Verse (down)</text>
+<rect x="848" y="176" width="420" height="206" rx="2" fill="none" stroke="#8e989b" stroke-width="1"/>
+<text x="853" y="194" font-size="14" fill="#fff" text-anchor="start">Watch BV 2. Keys come down under the vocal.</text>
+<rect x="848" y="394" width="14" height="14" rx="3" fill="none" stroke="#8e989b" stroke-width="1"/>
+<path d="M851 401 l3 3 l5 -7" stroke="#fff" stroke-width="1.8" fill="none"/>
+<text x="866" y="406" font-size="12" fill="#fff" text-anchor="start" font-weight="bold">Level</text>
+<rect x="908" y="394" width="14" height="14" rx="3" fill="none" stroke="#8e989b" stroke-width="1"/>
+<path d="M911 401 l3 3 l5 -7" stroke="#fff" stroke-width="1.8" fill="none"/>
+<text x="926" y="406" font-size="12" fill="#fff" text-anchor="start" font-weight="bold">Pan</text>
+<rect x="968" y="394" width="14" height="14" rx="3" fill="none" stroke="#8e989b" stroke-width="1"/>
+<path d="M971 401 l3 3 l5 -7" stroke="#fff" stroke-width="1.8" fill="none"/>
+<text x="986" y="406" font-size="12" fill="#fff" text-anchor="start" font-weight="bold">Sends</text>
+<rect x="1028" y="394" width="14" height="14" rx="3" fill="none" stroke="#8e989b" stroke-width="1"/>
+<path d="M1031 401 l3 3 l5 -7" stroke="#fff" stroke-width="1.8" fill="none"/>
+<text x="1046" y="406" font-size="12" fill="#fff" text-anchor="start" font-weight="bold">Mute</text>
+<rect x="1088" y="394" width="14" height="14" rx="3" fill="none" stroke="#8e989b" stroke-width="1"/>
+<path d="M1091 401 l3 3 l5 -7" stroke="#fff" stroke-width="1.8" fill="none"/>
+<text x="1106" y="406" font-size="12" fill="#fff" text-anchor="start" font-weight="bold">Solo</text>
+<rect x="1148" y="394" width="14" height="14" rx="3" fill="none" stroke="#8e989b" stroke-width="1"/>
+<path d="M1151 401 l3 3 l5 -7" stroke="#fff" stroke-width="1.8" fill="none"/>
+<text x="1166" y="406" font-size="12" fill="#fff" text-anchor="start" font-weight="bold">Inserts</text>
+<rect x="1204" y="388" width="62" height="26" rx="5" fill="none" stroke="#ffb347" stroke-width="2"/>
+<rect x="1208" y="394" width="14" height="14" rx="3" fill="none" stroke="#8e989b" stroke-width="1"/>
+<path d="M1211 401 l3 3 l5 -7" stroke="#fff" stroke-width="1.8" fill="none"/>
+<text x="1226" y="406" font-size="12" fill="#fff" text-anchor="start" font-weight="bold">Tempo</text>
+<rect x="848" y="422" width="282" height="64" rx="5" fill="#2e9e5b" stroke="#8e989b" stroke-width="1"/>
+<text x="989.0" y="459.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">GO</text>
+<rect x="1138" y="422" width="130" height="64" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="1203.0" y="459.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Undo GO</text>
+<rect x="848" y="494" width="134" height="32" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="915.0" y="515.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Store</text>
+<rect x="989" y="494" width="134" height="32" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="1056.0" y="515.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Store New</text>
+<rect x="1130" y="494" width="138" height="32" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="1199.0" y="515.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Delete</text>
+<rect x="848" y="534" width="134" height="32" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="915.0" y="555.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Lock scene</text>
+<rect x="989" y="534" width="134" height="32" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="1056.0" y="555.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Copy</text>
+<rect x="1130" y="534" width="138" height="32" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="1199.0" y="555.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Paste</text>
+<rect x="848" y="574" width="134" height="32" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="915.0" y="595.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Recall filter...</text>
+<rect x="989" y="574" width="134" height="32" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="1056.0" y="595.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Copy filter to...</text>
+<rect x="1130" y="574" width="138" height="32" rx="5" fill="#2b353a" stroke="#8e989b" stroke-width="1"/>
+<text x="1199.0" y="595.0" font-size="14" fill="#fff" text-anchor="middle" font-weight="bold">Update scenes...</text>
+<text x="848" y="618" font-size="12" fill="#ffb347" text-anchor="start" font-weight="bold">Orange = new</text>
+</svg>

@@ -67,6 +67,8 @@ private:
     void readStrip(int strip, AXUIElementRef e, std::map<int, std::string>& names,
                    std::map<std::string, std::string>& types);
     void write();
+    void readTempo();
+    void writeTempo();
     void report(int strip, const snap::LinkEvent& e);     // takes `state`
 
     // Worker thread only.
@@ -78,9 +80,12 @@ private:
     Header before;                                // what to put back
     std::map<snap::ParamId, long long> left;      // where our last step left a slider
     std::map<snap::ParamId, double> leftAt;       // and when
+    Element tempoSlider;                          // in the control bar
+    juce::uint32 tempoSought = 0;                 // when we last had to look for it
 
     juce::CriticalSection state;                  // guards everything below
     std::map<snap::ParamId, Target> wanted;
+    double tempoWanted = 0, tempo = 0;            // BPM; 0 for none, or not seen
     juce::uint32 sent = 0;                        // when the last value was asked for
     std::map<int, std::string> names;             // the strips showing now
     snap::Names known;                            // every id handed out, hidden or not

@@ -69,6 +69,10 @@ through whichever is showing. Drag rows to reorder.
 - **Store** overwrites the selected scene, **Store New** adds one (to the cue list too, if that
   is showing). **Delete** always asks.
 - **Apply to all** gives every unlocked scene the selected scene's crossfade time.
+- **Tempo:** Store records Logic's tempo into the scene. **Tap tempo** sets Logic's tempo
+  straight away (the button shows it); Store then records it. Typing in the tempo box (Return)
+  changes only the scene. Blank leaves the tempo
+  alone, as does unticking **Tempo**. Logic gets whole BPM.
 - **Undo GO** puts back what the last recall changed.
 - **Lock scene** protects it; **Copy** and **Paste** copy contents and filter, not name or notes.
 - **Recall filter**, **Copy filter to** and **Global safes** control what recalls move.
@@ -87,6 +91,11 @@ Not yet checked in Logic: the installed plugin end to end, timed fades, writing 
 through the plugin, the typed jump as built into the plugin, off-screen channels, grouped
 faders, duplicated channel names. The Windows build has not been compiled since the
 Accessibility work. The scene list view and the five parameters have not been tried in Logic.
+
+Tempo has been read and set in Logic from a test program. The scene's tempo box, Tap tempo
+and tempo recall in the installed plugin have not been tried.
+
+Planned work is in [docs/planned.md](docs/planned.md).
 
 Not done: plug-in parameters and presets, input gain, point cues,
 multiple named shows.

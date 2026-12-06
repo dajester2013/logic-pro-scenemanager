@@ -14,6 +14,7 @@ public:
     explicit Engine(Send s);
 
     Values live;   // last known mixer state
+    double tempo = 0;   // last known project tempo; 0 if it cannot be seen
     // Set where the mixer is not all in view, so what is believed may be out of date.
     bool resendAll = false;
 
@@ -27,6 +28,8 @@ public:
     void recall(const Scene& scene, const Filter& safes,
                 const std::map<int, std::string>& current = {});
     void tick(double seconds);
+    // Changes the project tempo now (tap tempo). Nothing if it cannot be seen.
+    void setTempo(double bpm);
     // A value reported by the mixer. A real change drops that control out of the fade.
     void touched(const ParamId& id, double value);
     bool fading() const;
@@ -40,7 +43,7 @@ public:
     bool previous(Show& show);
     bool fire(Show& show, int cue);
     // Puts back what the last recall changed, and the pointers.
-    bool canUndo() const { return !before.empty(); }
+    bool canUndo() const { return !before.empty() || beforeTempo > 0; }
     bool undo(Show& show);
 
 private:
@@ -52,6 +55,7 @@ private:
     double elapsed = 0, duration = 0;
     bool jumping = false;
     Values before;                       // what the last recall replaced
+    double beforeTempo = 0;              // likewise; 0 if it left the tempo alone
     int beforePosition = -1, beforeCued = -1, beforeScene = 0;
 };
 

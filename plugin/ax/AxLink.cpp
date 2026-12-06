@@ -106,6 +106,19 @@ void largestMixer(AXUIElementRef e, int depth, AXUIElementRef& best, size_t& siz
         for (auto k : kids) largestMixer(k, depth + 1, best, size);
 }
 
+// The control bar's tempo display, which is outside the mixer and the arrange areas.
+AXUIElementRef tempoIn(AXUIElementRef e, int depth) {
+    const auto r = role(e);
+    if (r == "AXLayoutArea") return nullptr;
+    if (r == "AXSlider" && description(e) == "Tempo") return (AXUIElementRef) CFRetain(e);
+    if (depth < 8) {
+        const Value children(e, kAXChildrenAttribute);
+        for (auto k : children.elements())
+            if (auto found = tempoIn(k, depth + 1)) return found;
+    }
+    return nullptr;
+}
+
 // A tab or filter button that is on.
 bool checked(AXUIElementRef e) {
     double v = 0;
@@ -155,6 +168,11 @@ void AxLink::send(const ParamId& p, double value) { want(p, value, false); }
 // Queues a value; a newer one for the same control replaces it.
 void AxLink::want(const ParamId& p, double value, bool jump) {
     const juce::ScopedLock sl(state);
+    if (p.kind == Kind::Tempo) {
+        tempoWanted = value;
+        notify();
+        return;
+    }
     wanted[p] = { value, jump };
     sent = juce::Time::getMillisecondCounter();
     notify();
@@ -177,12 +195,14 @@ void AxLink::resync() {
     const juce::ScopedLock sl(state);
     for (auto& [strip, name] : names) report(strip, { LinkEvent::Type::Name, strip, 0, name });
     for (auto& [p, v] : values) report(p.strip, { typeOf(p.kind), p.strip, v, {}, p.index });
+    report(-1, { LinkEvent::Type::Tempo, -1, tempo });
 }
 
 // A Store: reads the whole mixer afresh.
 void AxLink::readSends(const std::vector<int>&) {
     const juce::ScopedLock sl(state);
-    wanted.clear();              // a Store takes the mixer as it stands
+    wanted.clear();              // a Store takes the mixer as it stands; a tapped tempo
+                                 // still goes first
     scanWanted = storeReading = true;
     notify();
 }
@@ -442,6 +462,7 @@ void AxLink::run() {
             // Reading takes long enough to stall a fade, so not between its steps.
             fading = juce::Time::getMillisecondCounter() - sent < kForgetAfterMs;
         }
+        writeTempo();
         const bool due = juce::Time::getMillisecondCounter() - scanned >= kScanEveryMs;
         // Everything has to be in view to Store, to write, and to learn the mixer at first.
         if (((writing && !switched) || asked || (unread && due)) && findMixer() && !showingAll()) {
@@ -482,6 +503,7 @@ bool AxLink::findMixer() {
         const juce::ScopedLock sl(state);
         problem = why;
         wanted.clear();          // not to be sprung on the mixer when it comes back
+        tempoWanted = 0;
         return false;
     };
     if (!AXIsProcessTrusted()) return fail("Allow Accessibility access, then restart Logic");
@@ -507,6 +529,63 @@ bool AxLink::findMixer() {
     return true;
 }
 
+// Notes the project tempo, finding its display again if need be.
+void AxLink::readTempo() {
+    double bpm = 0;
+    if (tempoSlider.ref == nullptr || !Value(tempoSlider.ref, kAXValueAttribute).number(bpm)) {
+        tempoSlider = Element();
+        const auto now = juce::Time::getMillisecondCounter();
+        // Looking is slow, and the control bar may simply not be showing it.
+        if (app.ref != nullptr && (tempoSought == 0 || now - tempoSought >= 5000)) {
+            tempoSought = now;
+            const Value windows(app.ref, kAXWindowsAttribute);
+            for (auto w : windows.elements())
+                if (auto found = tempoIn(w, 0)) {
+                    tempoSlider = Element(found);
+                    CFRelease(found);
+                    Value(found, kAXValueAttribute).number(bpm);
+                    break;
+                }
+        }
+    }
+    const juce::ScopedLock sl(state);
+    // Always told again for a Store.
+    if (bpm != tempo || scanWanted) events.push_back({ -1, { LinkEvent::Type::Tempo, -1, bpm } });
+    tempo = bpm;
+}
+
+// Moves the tempo display to the wanted whole BPM. A write moves it one step towards the
+// value written, and increment and decrement move it ten.
+void AxLink::writeTempo() {
+    double target;
+    {
+        const juce::ScopedLock sl(state);
+        target = tempoWanted;
+        tempoWanted = 0;
+    }
+    if (target <= 0 || tempoSlider.ref == nullptr) return;
+    const long long goal = std::llround(juce::jlimit(snap::kMinTempo, snap::kMaxTempo, target));
+    auto number = CFNumberCreate(nullptr, kCFNumberLongLongType, &goal);
+    double bpm = 0, last = -1;
+    int stalls = 0;
+    for (int i = 0; i < 200 && stalls < 20 && !threadShouldExit(); ++i) {
+        if (!Value(tempoSlider.ref, kAXValueAttribute).number(bpm)) break;
+        const double gap = (double) goal - bpm;
+        if (std::abs(gap) < 1.0) break;          // a fraction cannot be stepped away
+        if (bpm == last) {                       // the last step has not shown yet
+            ++stalls;
+            wait(10);
+            if (stalls % 5 != 0) continue;
+        } else stalls = 0;
+        last = bpm;
+        if (std::abs(gap) >= 10.0)
+            AXUIElementPerformAction(tempoSlider.ref, gap > 0 ? kAXIncrementAction : kAXDecrementAction);
+        else
+            AXUIElementSetAttributeValue(tempoSlider.ref, kAXValueAttribute, number);
+    }
+    CFRelease(number);
+}
+
 // Reads every strip and queues what changed.
 void AxLink::scan() {
     if (!findMixer()) {
@@ -514,6 +593,7 @@ void AxLink::scan() {
         scanWanted = false;
         return;
     }
+    readTempo();
     controls.clear();
     std::map<int, std::string> found;
     std::map<std::string, std::string> foundTypes;
