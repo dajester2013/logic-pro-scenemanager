@@ -40,8 +40,9 @@ and `cued` index into it.
 
 ## Host parameters
 
-Store New, Store, GO, Previous and Next are `TriggerParameter`s (`plugin/Processor.h`). The
+Store New, Store, GO, Previous, Next and Tap Tempo are `TriggerParameter`s (`plugin/Processor.h`). The
 timer acts on each rise and sets the parameter back to off.
+In learn mode (`Processor::setLearning`) presses are taken and dropped.
 
 ## Plug-ins
 

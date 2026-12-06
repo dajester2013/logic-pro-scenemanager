@@ -45,12 +45,15 @@ Then, in Logic:
   heading for the whole line.
 - **Preview changes** lists what firing the selected scene would move.
 - **Show Lock** blocks editing; GO and Previous still work.
-- **From a controller:** the plugin has five parameters that Logic can assign MIDI to
-  (Controller Assignments, Learn): **Store New**, **Store**, **GO**, **Previous** and **Next**.
+- **From a controller:** the plugin has six parameters that Logic can assign MIDI to
+  (Controller Assignments, Learn): **Store New**, **Store**, **GO**, **Previous**, **Next** and **Tap Tempo**.
   Each press acts once. **Previous** and **Next** only move the Next pointer; they recall
   nothing and have no buttons on screen. **Store** overwrites the scene selected in the plugin
   window, or the last recalled one if none is selected or the window is closed. Show Lock and
   scene locks block it. Controller presses are never asked to confirm.
+- **Learning:** touching a control in Logic's Controls view also presses it. Turn on
+  **Options > Learn mode** first and these presses do nothing. Turn it off afterwards; it also
+  ends by itself after five minutes.
 - MIDI into the `Snapshots Control` port: CC 80 GO, CC 81 Previous, CC 82 fire cue number
   (the value).
 - Only one instance connects.
@@ -90,7 +93,7 @@ restoring the Mixer view, and clearing a multiple selection.
 Not yet checked in Logic: the installed plugin end to end, timed fades, writing mute and sends
 through the plugin, the typed jump as built into the plugin, off-screen channels, grouped
 faders, duplicated channel names. The Windows build has not been compiled since the
-Accessibility work. The scene list view and the five parameters have not been tried in Logic.
+Accessibility work. The scene list view and the parameters have not been tried in Logic.
 
 Tempo has been read and set in Logic from a test program. The scene's tempo box, Tap tempo
 and tempo recall in the installed plugin have not been tried.

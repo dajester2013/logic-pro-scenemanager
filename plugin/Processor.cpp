@@ -27,6 +27,8 @@ Processor::Processor()
     addParameter(goButton = new TriggerParameter("go", "GO"));
     addParameter(previousButton = new TriggerParameter("previous", "Previous"));
     addParameter(nextButton = new TriggerParameter("next", "Next"));
+    // New ones go last: hosts may remember a parameter by its position.
+    addParameter(tapButton = new TriggerParameter("tapTempo", "Tap Tempo"));
     control.onCommand = [this](ControlPort::Command command, int value) {
         const juce::ScopedLock sl(lock);
         if (scanning() || storing()) return;
@@ -295,6 +297,18 @@ void Processor::setStateInformation(const void* data, int size) {
     else selectLink(loaded.link);
 }
 
+void Processor::tap(double seconds) {
+    const juce::ScopedLock sl(lock);
+    const double bpm = taps.tap(seconds);
+    if (bpm > 0 && !storing()) engine.setTempo(bpm);
+}
+
+void Processor::setLearning(bool on) {
+    learnUntil = on ? juce::Time::getMillisecondCounterHiRes() + 5 * 60 * 1000.0 : 0.0;
+}
+
+bool Processor::learning() const { return juce::Time::getMillisecondCounterHiRes() < learnUntil; }
+
 // Store New, Store and GO are the editor's buttons; Previous and Next only move the Next
 // pointer. Store writes the scene picked in the editor, or the last recalled one when
 // nothing is picked. Show Lock blocks both stores.
@@ -305,6 +319,11 @@ void Processor::handleTriggers() {
         return true;
     };
     const bool storeNew = pressed(storeNewButton), overwrite = pressed(storeButton);
+    if (learning()) {                        // taken and dropped
+        for (auto* p : { previousButton, nextButton, goButton, tapButton }) pressed(p);
+        return;
+    }
+    if (pressed(tapButton)) tap(tapButton->pressedAt());
     if (pressed(previousButton)) show.step(-1);
     if (pressed(nextButton)) show.step(1);
     if (pressed(goButton)) go();

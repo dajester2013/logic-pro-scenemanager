@@ -2,7 +2,6 @@
 #pragma once
 #include <functional>
 #include <juce_gui_basics/juce_gui_basics.h>
-#include "../core/TapTempo.h"
 #include "Processor.h"
 
 // The default editor, working the way a desk's scene manager does: a list of scenes (or
@@ -63,7 +62,6 @@ private:
     juce::TextEditor name, notes, tempo;
     juce::Label tempoLabel{ {}, "Tempo" };
     juce::TextButton tap{"Tap tempo"};
-    snap::TapTempo taps;
     juce::ToggleButton kinds[7];
     juce::TextButton goButton{"GO"}, undo{"Undo GO"}, storeButton{"Store"}, storeNew{"Store New"},
                      eraseButton{"Delete"}, lockScene{"Lock scene"}, copy{"Copy"}, pasteButton{"Paste"},

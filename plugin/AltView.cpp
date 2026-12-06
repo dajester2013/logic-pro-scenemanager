@@ -223,13 +223,7 @@ AltView::AltView(Processor& p, std::function<void(int)> openMatrix, std::functio
     };
     tap.setTriggeredOnMouseDown(true);
     tap.onClick = [this] {
-        const double bpm = taps.tap(juce::Time::getMillisecondCounterHiRes() / 1000.0);
-        if (bpm <= 0) return;
-        {
-            // The project's tempo, not the scene's: Store is what records it.
-            const juce::ScopedLock sl(proc.lock);
-            if (!proc.storing()) proc.engine.setTempo(bpm);
-        }
+        proc.tap(juce::Time::getMillisecondCounterHiRes() / 1000.0);
         timerCallback();
     };
     name.setTextToShowWhenEmpty("Scene name", juce::Colours::grey);
@@ -596,6 +590,11 @@ void AltView::showOptions() {
     add("Auto Store the last scene before recalling another", &snap::Options::autoStore);
     add("Auto Increment Next after a recall", &snap::Options::autoIncrement);
     add("GO on touch", &snap::Options::goOnTouch);
+    menu.addSeparator();
+    menu.addItem("Learn mode (controller presses do nothing)", true, proc.learning(),
+        [safe = juce::Component::SafePointer<AltView>(this)] {
+            if (safe != nullptr) safe->proc.setLearning(!safe->proc.learning());
+        });
     menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(options));
 }
 
@@ -636,7 +635,8 @@ void AltView::timerCallback() {
         const bool open = s != nullptr && editable && !s->locked;
 
         juce::String text = "Connected, " + juce::String((int) show.strips.size()) + " channels";
-        if (!proc.connected) text = "Not connected";
+        if (proc.learning()) text = "LEARN MODE: controller presses do nothing";
+        else if (!proc.connected) text = "Not connected";
         else if (problem) text = utf8(proc.link->status());
         else if (proc.storing()) text = "Storing: reading the mixer...";
         else if (proc.engine.live.empty()) text = "Waiting for mixer data";

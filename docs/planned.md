@@ -36,11 +36,6 @@ Sources: [Lua tempo points](https://discourse.ardour.org/t/lua-add-points-tempo/
 [osc.cc](https://github.com/Ardour/ardour/blob/master/libs/surfaces/osc/osc.cc),
 [luabindings.cc](https://github.com/Ardour/ardour/blob/master/libs/ardour/luabindings.cc).
 
-## Tap tempo from a controller
-
-A hidden Tap Tempo parameter, assignable in Logic like Store and GO. Like the button, it
-would set the project's tempo.
-
 ## Exact decimal tempo in Logic
 
 Needs the tempo display's double-click editor, which Accessibility does not open. Doing it
