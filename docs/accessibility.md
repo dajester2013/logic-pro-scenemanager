@@ -12,7 +12,7 @@ reader does.
 
 ## What it recalls
 
-Level, pan, mute, solo, send level, send on/off and plug-in bypass, for every strip in the
+Level, pan, mute, solo, record arm, input monitoring, send level, send on/off and plug-in bypass, for every strip in the
 Mixer, and the project tempo.
 
 ## Tempo

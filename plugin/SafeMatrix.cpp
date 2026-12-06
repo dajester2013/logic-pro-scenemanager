@@ -28,6 +28,8 @@ std::vector<snap::Control> matrixColumns(const Processor& proc) {
             columns.push_back({ Kind::Send, i });
     columns.push_back({ Kind::Mute, 0 });
     columns.push_back({ Kind::Solo, 0 });
+    if (proc.show.link == "ax")
+        for (auto k : { Kind::RecordArm, Kind::InputMonitor }) columns.push_back({ k, 0 });
     std::set<int> inserts;                      // a column per plug-in in use
     auto find = [&](const snap::Values& values) {
         for (auto& entry : values)
@@ -51,6 +53,8 @@ juce::String columnName(const snap::Control& c, const snap::Show& show) {
     if (c.kind == snap::Kind::Pan) return "Pan";
     if (c.kind == snap::Kind::Send)
         return link == "ax" ? sendName(link, c.index) : "Send " + sendName(link, c.index);
+    if (c.kind == snap::Kind::RecordArm) return "Record";
+    if (c.kind == snap::Kind::InputMonitor) return "Monitor";
     return c.kind == snap::Kind::Mute ? "Mute" : "Solo";
 }
 
@@ -259,6 +263,19 @@ public:
         : state{ p, sceneId, {} }, heading(state), grid(state) {
         for (auto* c : std::initializer_list<juce::Component*>{ &heading, &viewport, &clear, &finish, &summary })
             addAndMakeVisible(c);
+        addChildComponent(tempo);
+        {
+            const juce::ScopedLock sl(p.lock);
+            tempo.setVisible(p.show.link == "ax");      // only Logic's link knows the tempo
+        }
+        // The tempo is on no channel, so it has no cell in the grid.
+        tempo.onClick = [this] {
+            const bool on = tempo.getToggleState();
+            state.edit([on](snap::Filter& f) {
+                if (on) f.kinds.insert(snap::Kind::Tempo);
+                else f.kinds.erase(snap::Kind::Tempo);
+            });
+        };
         viewport.setViewedComponent(&grid, false);
         viewport.setScrollBarsShown(true, true);
         viewport.moved = [this](int x) {
@@ -287,7 +304,9 @@ public:
             x += 76;
         }
         area.removeFromTop(10);
-        summary.setBounds(area.removeFromBottom(24));
+        auto foot = area.removeFromBottom(24);
+        if (tempo.isVisible()) tempo.setBounds(foot.removeFromRight(100));
+        summary.setBounds(foot);
         heading.setBounds(area.removeFromTop(32));
         viewport.setBounds(area);
         sizeGrid();
@@ -322,7 +341,9 @@ private:
                         channels.insert(strip);
                     }
             locked = state.proc.show.locked;
+            tempo.setToggleState(filter.matches(snap::kTempo), juce::dontSendNotification);
         }
+        tempo.setEnabled(!locked);
         if (types != tabNames) {
             tabNames = types;
             tabs.clear();
@@ -359,6 +380,7 @@ private:
     juce::StringArray tabNames;
     juce::TextButton clear{ "Clear all" }, finish{ "Done" };
     juce::Label summary;
+    juce::ToggleButton tempo{ "Tempo" };
 };
 
 } // namespace

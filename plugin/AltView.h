@@ -62,7 +62,6 @@ private:
     juce::TextEditor name, notes, tempo;
     juce::Label tempoLabel{ {}, "Tempo" };
     juce::TextButton tap{"Tap tempo"};
-    juce::ToggleButton kinds[7];
     juce::TextButton goButton{"GO"}, undo{"Undo GO"}, storeButton{"Store"}, storeNew{"Store New"},
                      eraseButton{"Delete"}, lockScene{"Lock scene"}, copy{"Copy"}, pasteButton{"Paste"},
                      filter{"Recall filter..."}, copyFilter{"Copy filter to..."}, update{"Update scenes..."},

@@ -53,7 +53,8 @@ juce::String description(AXUIElementRef e) { return Value(e, kAXDescriptionAttri
 // as the "mixed" a button can show) is not a state we can set, so it is left alone.
 bool read(AXUIElementRef e, Kind kind, double& out) {
     const Value v(e, kAXValueAttribute);
-    if (kind == Kind::Mute || kind == Kind::Solo) {
+    if (kind == Kind::Mute || kind == Kind::Solo || kind == Kind::RecordArm
+        || kind == Kind::InputMonitor) {
         const auto t = v.text();
         if (t != "on" && t != "off") return false;
         out = t == "on" ? 1 : 0;
@@ -73,6 +74,8 @@ LinkEvent::Type typeOf(Kind k) {
         case Kind::SendOn: return LinkEvent::Type::SendOn;
         case Kind::InsertBypass: return LinkEvent::Type::Bypass;
         case Kind::Mute: return LinkEvent::Type::Mute;
+        case Kind::RecordArm: return LinkEvent::Type::RecordArm;
+        case Kind::InputMonitor: return LinkEvent::Type::InputMonitor;
         default: return LinkEvent::Type::Solo;
     }
 }
@@ -691,6 +694,8 @@ void AxLink::readStrip(int strip, AXUIElementRef e, std::map<int, std::string>& 
         else if (r == "AXSlider" && d == "pan") add(Kind::Pan, 0, k);
         else if (r == "AXButton" && d == "mute") add(Kind::Mute, 0, k);
         else if (r == "AXButton" && d == "solo") add(Kind::Solo, 0, k);
+        else if (r == "AXButton" && d == "record") add(Kind::RecordArm, 0, k);
+        else if (r == "AXButton" && d == "monitoring") add(Kind::InputMonitor, 0, k);
         else if (r == "AXSlider" && d == "send knob" && sendBox != nullptr) {
             const auto label = description(sendBox);          // "B 24"
             const int bus = label.startsWith("B ") ? label.substring(2).getIntValue() : 0;

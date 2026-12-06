@@ -8,8 +8,8 @@
 namespace snap {
 
 // Continuous parameters crossfade; switched ones flip at the start or end of a fade.
-enum class Kind { Level, Pan, Send, PluginParam, Mute, Solo, InsertBypass, InstrumentOn, SendOn, Tempo };
-constexpr int kNumKinds = 10;
+enum class Kind { Level, Pan, Send, PluginParam, Mute, Solo, InsertBypass, InstrumentOn, SendOn, Tempo, RecordArm, InputMonitor };
+constexpr int kNumKinds = 12;
 
 bool isContinuous(Kind k);
 

@@ -29,7 +29,8 @@ juce::String recallText(const snap::Scene& s, bool sends) {
 // A value as Preview shows it.
 juce::String valueText(const snap::ParamId& p, double v) {
     if (p.kind == snap::Kind::InsertBypass) return v >= 0.5 ? "bypassed" : "active";
-    if (p.kind == snap::Kind::Mute || p.kind == snap::Kind::Solo || p.kind == snap::Kind::SendOn)
+    if (p.kind == snap::Kind::Mute || p.kind == snap::Kind::Solo || p.kind == snap::Kind::SendOn
+        || p.kind == snap::Kind::RecordArm || p.kind == snap::Kind::InputMonitor)
         return v >= 0.5 ? "on" : "off";
     return juce::String(juce::roundToInt(v * 100.0)) + "%";
 }

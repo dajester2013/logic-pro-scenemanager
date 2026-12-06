@@ -163,6 +163,8 @@ void Processor::received(int strip, const snap::LinkEvent& e) {
                     : e.type == Type::Send ? snap::Kind::Send
                     : e.type == Type::SendOn ? snap::Kind::SendOn
                     : e.type == Type::Bypass ? snap::Kind::InsertBypass
+                    : e.type == Type::RecordArm ? snap::Kind::RecordArm
+                    : e.type == Type::InputMonitor ? snap::Kind::InputMonitor
                     : e.type == Type::Mute ? snap::Kind::Mute : snap::Kind::Solo;
     if (show.strips.count(strip)) engine.touched({ strip, kind, e.index }, e.value);
 }

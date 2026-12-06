@@ -10,6 +10,8 @@ struct KindName { snap::Kind kind; const char* label; };
 const KindName kindNames[] = { { snap::Kind::Level, "Level" }, { snap::Kind::Pan, "Pan" },
                                 { snap::Kind::Send, "Sends" }, { snap::Kind::Mute, "Mute" },
                                 { snap::Kind::Solo, "Solo" },
+                                { snap::Kind::RecordArm, "Record arm" },
+                                { snap::Kind::InputMonitor, "Input monitoring" },
                                 { snap::Kind::InsertBypass, "Inserts" },
                                 { snap::Kind::Tempo, "Tempo" } };
 constexpr int kKindCount = (int) std::size(kindNames);
@@ -232,17 +234,6 @@ AltView::AltView(Processor& p, std::function<void(int)> openMatrix, std::functio
     notes.setMultiLine(true);
     notes.setReturnKeyStartsNewLine(true);
     notes.onTextChange = [this] { edit([this](snap::Scene& s) { s.notes = notes.getText().toStdString(); }); };
-    for (int i = 0; i < kKindCount; ++i) {
-        addAndMakeVisible(kinds[i]);
-        kinds[i].setButtonText(kindNames[i].label);
-        kinds[i].onClick = [this, i] {
-            edit([this, i](snap::Scene& s) {
-                if (kinds[i].getToggleState()) s.exclude.kinds.erase(kindNames[i].kind);
-                else s.exclude.kinds.insert(kindNames[i].kind);
-            });
-        };
-    }
-
     goButton.setColour(juce::TextButton::buttonColourId, kNext);
     goButton.onClick = [this] { go(); };
     undo.onClick = [this] {
@@ -358,11 +349,9 @@ void AltView::resized() {
     name.setBounds(row(28));
 
     // The buttons keep their place at the bottom; the notes take what is left.
-    auto bottom = side.removeFromBottom(26 + 64 + 3 * 32 + 4 * 8);
+    auto bottom = side.removeFromBottom(64 + 3 * 32 + 3 * 8);
     notes.setBounds(side.withTrimmedBottom(8));
     side = bottom;
-    auto ticks = row(26);
-    for (auto& k : kinds) k.setBounds(ticks.removeFromLeft(420 / kKindCount));
     auto recall = row(64);
     undo.setBounds(recall.removeFromRight(130));
     recall.removeFromRight(8);
@@ -661,15 +650,6 @@ void AltView::timerCallback() {
         notes.setReadOnly(!open);
         fade.setEnabled(open);
         fadeAll.setEnabled(editable && s != nullptr);
-        for (int i = 0; i < kKindCount; ++i) {
-            const bool available = (kindNames[i].kind != snap::Kind::Tempo || hasTempo(show.link))
-                && (kindNames[i].kind != snap::Kind::Send || hasSends(show.link))
-                && (kindNames[i].kind != snap::Kind::InsertBypass || hasInserts(show.link));
-            kinds[i].setToggleState(s != nullptr && available && !s->exclude.kinds.count(kindNames[i].kind),
-                                    juce::dontSendNotification);
-            kinds[i].setEnabled(open && available);
-        }
-
         goButton.setEnabled(!proc.storing() && show.nextCue() >= 0 && show.nextCue() < (int) ids.size());
         undo.setEnabled(!proc.storing() && proc.engine.canUndo());
         storeButton.setEnabled(open && ready);

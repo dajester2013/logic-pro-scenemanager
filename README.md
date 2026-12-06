@@ -75,7 +75,7 @@ through whichever is showing. Drag rows to reorder.
 - **Tempo:** Store records Logic's tempo into the scene. **Tap tempo** sets Logic's tempo
   straight away (the button shows it); Store then records it. Typing in the tempo box (Return)
   changes only the scene. Blank leaves the tempo
-  alone, as does unticking **Tempo**. Logic gets whole BPM.
+  alone, as does ticking **Tempo** in the recall filter or global safes. Logic gets whole BPM.
 - **Undo GO** puts back what the last recall changed.
 - **Lock scene** protects it; **Copy** and **Paste** copy contents and filter, not name or notes.
 - **Recall filter**, **Copy filter to** and **Global safes** control what recalls move.
